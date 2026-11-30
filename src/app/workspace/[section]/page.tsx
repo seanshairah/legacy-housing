@@ -1334,6 +1334,19 @@ async function AuditRows({ propertyId }: { propertyId: string }) {
     orderBy: { createdAt: "desc" },
     take: 30,
   });
+  // Show people by name; automated actors (worker, scheduler) by role.
+  const people = new Map(
+    (
+      await db.user.findMany({
+        where: { id: { in: [...new Set(rows.map((r) => r.actorId))] } },
+        select: { id: true, name: true },
+      })
+    ).map((u) => [u.id, u.name]),
+  );
+  const describe = (action: string) => {
+    const text = action.replaceAll(".", " · ").replaceAll("_", " ");
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
   return rows.length ? (
     <div className="table-wrap">
       <table>
@@ -1351,8 +1364,11 @@ async function AuditRows({ propertyId }: { propertyId: string }) {
               <td>
                 {a.createdAt.toISOString().replace("T", " ").slice(0, 19)}
               </td>
-              <td>{a.action}</td>
-              <td>{a.actorId}</td>
+              <td title={a.action}>{describe(a.action)}</td>
+              <td>
+                {people.get(a.actorId) ||
+                  `System (${a.actorId.replaceAll("-", " ")})`}
+              </td>
               <td>
                 <code>{a.objectId.slice(0, 16)}</code>
               </td>
@@ -1667,6 +1683,12 @@ async function Integrations({ propertyId }: { propertyId: string }) {
             "Mobile verification",
             "Phone verification and optional alerts",
             "SMS Pop account and approved sender required",
+          ],
+          [
+            "WHATSAPP",
+            "WhatsApp notices",
+            "Opted-in notices through the Fund's WhatsApp Business number",
+            "Business account, approved template and access token required",
           ],
           [
             "SIGNATURE",

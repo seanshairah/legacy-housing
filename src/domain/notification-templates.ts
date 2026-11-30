@@ -224,3 +224,14 @@ export function identityNotification(
           : `Legacy Heights verification: ${code}`,
   };
 }
+
+// In-app notices use the same reviewed wording as email and SMS, so residents
+// never see internal event codes such as "service_request sla_escalated".
+export function inAppNotice(type: string, reference: string) {
+  const known = Object.hasOwn(messages, type) ? messages[type] : undefined;
+  const [title, instruction] = known || [
+    "Account update",
+    "Your accommodation record was updated. Open your portal for details.",
+  ];
+  return { title, body: `${instruction} Reference: ${reference}.` };
+}

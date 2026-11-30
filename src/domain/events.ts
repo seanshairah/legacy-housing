@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type Prisma } from "@prisma/client";
 import { type Tx } from "../lib/db";
+import { inAppNotice } from "./notification-templates";
 export async function event(
   tx: Tx,
   actorId: string,
@@ -25,10 +26,6 @@ export async function event(
   });
   if (userId)
     await tx.notification.create({
-      data: {
-        userId,
-        title: action.replaceAll(".", " "),
-        body: `Your record has been updated. Reference: ${objectId}. Sign in for details.`,
-      },
+      data: { userId, ...inAppNotice(action, objectId) },
     });
 }
