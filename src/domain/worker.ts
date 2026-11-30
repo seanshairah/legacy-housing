@@ -20,11 +20,17 @@ import {
   sendSms,
   sendWhatsapp,
 } from "./channels";
+// Reminders and escalations are idempotent per tier/milestone; sweeping them
+// once a minute is ample and keeps the five-second job loop light.
+let lastReminderSweep = 0;
 export async function workOnce() {
   await expireHolds();
   await billCurrentMonth();
   await offerWaitlist();
-  await scheduledReminders();
+  if (Date.now() - lastReminderSweep >= 60000) {
+    lastReminderSweep = Date.now();
+    await scheduledReminders();
+  }
   await pollPendingPaynow();
   for (const d of await db.document.findMany({
     where: { state: "QUARANTINED", nextScanAt: { lte: new Date() } },

@@ -1007,6 +1007,18 @@ export default async function Workspace({
                       <h3>{t.subject}</h3>
                       <p className="small muted">
                         {t.user.name} · {t.type} · {t.category} · {t.priority}
+                        {t.escalationLevel > 0 &&
+                          !["RESOLVED", "CLOSED"].includes(t.status) && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              <strong>
+                                {t.escalationLevel === 1
+                                  ? "Escalated to property manager"
+                                  : "Escalated to administration"}
+                              </strong>
+                            </>
+                          )}
                       </p>
                     </div>
                     <Badge
