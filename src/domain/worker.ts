@@ -11,6 +11,15 @@ import { token, decrypt, hash } from "../lib/security";
 import { expireHolds, offerWaitlist } from "./inventory";
 import { scanDocument } from "./documents";
 import { reconcilePaynow } from "./paynow";
+import {
+  type Channel,
+  QuotaDeferred,
+  assertEmailQuota,
+  channelConfigured,
+  sendEmail,
+  sendSms,
+  sendWhatsapp,
+} from "./channels";
 export async function workOnce() {
   await expireHolds();
   await billCurrentMonth();
@@ -66,111 +75,7 @@ export async function workOnce() {
         await fanOutAnnouncement(e);
       else if (e.type === "paynow.reconcile")
         await reconcilePaynow((e.payload as { paymentId: string }).paymentId);
-      else if (
-        ["identity.email", "identity.phone", "identity.reset"].includes(e.type)
-      ) {
-        const u = await db.user.findUniqueOrThrow({ where: { id: e.userId! } });
-        const raw = decrypt(
-          (e.payload as { encrypted: string }).encrypted,
-        ).toString();
-        const template = identityNotification(e.type, e.version, raw);
-        if (e.type === "identity.phone") {
-          if (!process.env.SMSPOP_API_KEY || !process.env.SMSPOP_SENDER_ID)
-            throw new Error("SMS_PROVIDER_NOT_CONFIGURED");
-          const r = await fetch("https://smspop.co.zw/api/campaigns", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${process.env.SMSPOP_API_KEY}`,
-              "Content-Type": "application/json",
-              "Idempotency-Key": e.id,
-            },
-            body: JSON.stringify({
-              sender_id: process.env.SMSPOP_SENDER_ID,
-              recipients: [u.phone.replace(/^\+/, "")],
-              message: template.sms,
-            }),
-            signal: AbortSignal.timeout(20000),
-            redirect: "error",
-          });
-          if (!r.ok) throw new Error("SMS_DELIVERY_FAILED");
-        } else {
-          if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM)
-            throw new Error("EMAIL_PROVIDER_NOT_CONFIGURED");
-          const r = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-              "Content-Type": "application/json",
-              "Idempotency-Key": e.id,
-            },
-            body: JSON.stringify({
-              from: process.env.EMAIL_FROM,
-              to: u.email,
-              subject: template.subject,
-              text: template.email,
-            }),
-            signal: AbortSignal.timeout(20000),
-            redirect: "error",
-          });
-          if (!r.ok) throw new Error("EMAIL_DELIVERY_FAILED");
-        }
-      } else if (e.userId) {
-        const template = notificationTemplate(
-          e.type,
-          e.version,
-          process.env.APP_URL || "http://localhost:3001",
-        );
-        const preference = await db.notificationPreference.findUnique({
-          where: { userId: e.userId },
-        });
-        if (preference?.email !== false) {
-          if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM)
-            throw new Error("EMAIL_PROVIDER_NOT_CONFIGURED");
-          const u = await db.user.findUniqueOrThrow({
-            where: { id: e.userId },
-          });
-          const response = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-              "Content-Type": "application/json",
-              "Idempotency-Key": e.id,
-            },
-            body: JSON.stringify({
-              from: process.env.EMAIL_FROM,
-              to: u.email,
-              subject: template.subject,
-              text: template.email,
-            }),
-            signal: AbortSignal.timeout(20000),
-            redirect: "error",
-          });
-          if (!response.ok) throw new Error("EMAIL_DELIVERY_FAILED");
-        }
-        if (preference?.sms) {
-          if (!process.env.SMSPOP_API_KEY || !process.env.SMSPOP_SENDER_ID)
-            throw new Error("SMS_PROVIDER_NOT_CONFIGURED");
-          const u = await db.user.findUniqueOrThrow({
-            where: { id: e.userId! },
-          });
-          const response = await fetch("https://smspop.co.zw/api/campaigns", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${process.env.SMSPOP_API_KEY}`,
-              "Content-Type": "application/json",
-              "Idempotency-Key": e.id,
-            },
-            body: JSON.stringify({
-              sender_id: process.env.SMSPOP_SENDER_ID,
-              recipients: [u.phone.replace(/^\+/, "")],
-              message: template.sms,
-            }),
-            signal: AbortSignal.timeout(20000),
-            redirect: "error",
-          });
-          if (!response.ok) throw new Error("SMS_DELIVERY_FAILED");
-        }
-      }
+      else if (e.userId) await deliver(e);
       // DELIVERED means a configured outbound operation succeeded, or an internal event was consumed.
 
       await db.outboxEvent.update({
@@ -189,6 +94,27 @@ export async function workOnce() {
       });
     } catch (error) {
       const errorCode = operationalErrorCode(error);
+      if (error instanceof QuotaDeferred) {
+        // A quota wait is not a failure: it does not count towards dead-lettering.
+        await db.outboxEvent.update({
+          where: { id: e.id },
+          data: {
+            state: "PENDING",
+            attempts: e.attempts,
+            lastError: errorCode,
+            lockedAt: null,
+            availableAt: error.until,
+          },
+        });
+        operationalLog("worker.outbox_deferred", {
+          jobId: e.id,
+          type: e.type,
+          outcome: "deferred",
+          errorCode,
+          traceId: e.traceId,
+        });
+        continue;
+      }
       await db.outboxEvent.update({
         where: { id: e.id },
         data: {
@@ -285,4 +211,132 @@ async function fanOutAnnouncement(job: {
       cursor = recipients.at(-1)!.id;
     }
   });
+}
+
+const IDENTITY_TYPES = [
+  "identity.email",
+  "identity.phone",
+  "identity.reset",
+  "identity.mfa_sms",
+];
+type Planned = { channel: Channel; subject: string; text: string };
+// Each channel has its own delivery record, so a retry resends only what failed
+// and an unconfigured optional channel never blocks the others.
+async function deliver(e: {
+  id: string;
+  type: string;
+  userId: string | null;
+  payload: unknown;
+  version: number;
+}) {
+  const u = await db.user.findUniqueOrThrow({ where: { id: e.userId! } });
+  const identity = IDENTITY_TYPES.includes(e.type);
+  let plan: Planned[];
+  if (identity) {
+    const payload = e.payload as { encrypted: string; channel?: string };
+    const template = identityNotification(
+      e.type,
+      e.version,
+      decrypt(payload.encrypted).toString(),
+    );
+    const channel: Channel =
+      e.type === "identity.email"
+        ? "EMAIL"
+        : e.type === "identity.reset"
+          ? payload.channel === "SMS"
+            ? "SMS"
+            : "EMAIL"
+          : "SMS";
+    plan = [
+      {
+        channel,
+        subject: template.subject,
+        text: channel === "EMAIL" ? template.email : template.sms,
+      },
+    ];
+  } else {
+    const template = notificationTemplate(
+      e.type,
+      e.version,
+      process.env.APP_URL || "http://localhost:3001",
+    );
+    const preference = await db.notificationPreference.findUnique({
+      where: { userId: u.id },
+    });
+    plan = [];
+    if (preference?.email !== false)
+      plan.push({
+        channel: "EMAIL",
+        subject: template.subject,
+        text: template.email,
+      });
+    if (preference?.sms)
+      plan.push({
+        channel: "SMS",
+        subject: template.subject,
+        text: template.sms,
+      });
+    if (preference?.whatsapp)
+      plan.push({
+        channel: "WHATSAPP",
+        subject: template.subject,
+        text: template.sms,
+      });
+  }
+  let failure: unknown;
+  for (const item of plan) {
+    const record = await db.delivery.upsert({
+      where: {
+        outboxEventId_channel: { outboxEventId: e.id, channel: item.channel },
+      },
+      create: { outboxEventId: e.id, userId: u.id, channel: item.channel },
+      update: {},
+    });
+    if (["DELIVERED", "SKIPPED"].includes(record.state)) continue;
+    const optional = !identity && item.channel !== "EMAIL";
+    const skip = optional
+      ? !channelConfigured(item.channel)
+        ? `${item.channel}_PROVIDER_NOT_CONFIGURED`
+        : !u.phoneVerifiedAt
+          ? "MOBILE_NOT_VERIFIED"
+          : null
+      : null;
+    if (skip) {
+      await db.delivery.update({
+        where: { id: record.id },
+        data: { state: "SKIPPED", lastError: skip },
+      });
+      continue;
+    }
+    try {
+      if (item.channel === "EMAIL") {
+        await assertEmailQuota(identity);
+        await sendEmail(u.email, item.subject, item.text, e.id);
+      } else if (item.channel === "SMS")
+        await sendSms(u.phone, item.text, e.id);
+      else await sendWhatsapp(u.phone, item.text, e.id);
+      await db.delivery.update({
+        where: { id: record.id },
+        data: {
+          state: "DELIVERED",
+          deliveredAt: new Date(),
+          lastError: null,
+          attempts: { increment: 1 },
+        },
+      });
+    } catch (error) {
+      const deferred = error instanceof QuotaDeferred;
+      await db.delivery.update({
+        where: { id: record.id },
+        data: {
+          state: deferred ? "DEFERRED" : "FAILED",
+          lastError: operationalErrorCode(error),
+          attempts: deferred ? undefined : { increment: 1 },
+        },
+      });
+      if (!failure || (failure instanceof QuotaDeferred && !deferred))
+        failure = error;
+    }
+  }
+  if (failure) throw failure;
 }

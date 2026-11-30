@@ -91,7 +91,13 @@ it("identity templates preserve one-use delivery contracts and reject malformed 
   const email = identityNotification("identity.email", 1, code),
     sms = identityNotification("identity.phone", 1, code);
   expect(email.email).toBe(
-    `Enter this single-use code on the verification page: ${code}`,
+    `Enter this single-use code on the verification page: ${code}. It expires in 15 minutes. Legacy Heights staff will never ask you for it.`,
+  );
+  expect(identityNotification("identity.mfa_sms", 1, "123456").sms).toBe(
+    "Legacy Heights sign-in code: 123456. Never share it.",
+  );
+  expect(identityNotification("identity.reset", 1, "123456").sms).toContain(
+    "recovery code: 123456",
   );
   expect(sms.sms).toBe(`Legacy Heights verification: ${code}`);
   expect(identityNotification("identity.reset", 1, code).subject).toContain(
@@ -99,6 +105,7 @@ it("identity templates preserve one-use delivery contracts and reject malformed 
   );
   for (const invalid of [
     "short",
+    "12345",
     "<script>bad</script>",
     "code\ninjection",
     "a".repeat(101),
@@ -373,7 +380,7 @@ it("announcement scope substitution and unsupported persisted template versions 
   ).toHaveLength(0);
 });
 
-it("partial email/SMS delivery retries with the same idempotency key and does not expose sensitive event payloads", async () => {
+it("partial email/SMS delivery retries only the failed channel with the same idempotency key and does not expose sensitive event payloads", async () => {
   const f = await fullFixture();
   vi.stubEnv("APP_URL", "https://example.invalid");
   vi.stubEnv("RESEND_API_KEY", "synthetic-key");
@@ -430,12 +437,16 @@ it("partial email/SMS delivery retries with the same idempotency key and does no
   });
   expect(delivered.state).toBe("DELIVERED");
   expect(delivered.attempts).toBe(2);
-  expect(calls.filter((c) => c.id === job.id)).toHaveLength(4);
+  // Only the failed SMS is retried; the delivered email is never sent twice.
+  expect(calls.filter((c) => c.id === job.id)).toHaveLength(3);
+  expect(
+    calls.filter((c) => c.id === job.id && c.url.includes("resend")),
+  ).toHaveLength(1);
   expect(
     calls
       .filter((c) => c.id === job.id)
       .every((c) => !c.body.includes("SYNTHETIC PRIVATE DOCUMENT CONTENT")),
   ).toBe(true);
   await workOnce();
-  expect(calls.filter((c) => c.id === job.id)).toHaveLength(4);
+  expect(calls.filter((c) => c.id === job.id)).toHaveLength(3);
 });

@@ -18,6 +18,7 @@ import {
 import { requireUser } from "../../lib/current-user";
 import { db } from "../../lib/db";
 import { money, account } from "../../domain/finance";
+import { channelConfigured } from "../../domain/channels";
 import {
   Brand,
   PageHead,
@@ -88,6 +89,9 @@ export default async function Portal({
     },
     include: { room: { include: { floor: { include: { building: true } } } } },
     orderBy: { label: "asc" },
+  });
+  const preference = await db.notificationPreference.findUnique({
+    where: { userId: u.id },
   });
   const privacyRequests = await db.privacyRequest.findMany({
     where: { userId: u.id },
@@ -936,8 +940,13 @@ export default async function Portal({
             </div>
             <p>
               {u.email} · Email {u.emailVerifiedAt ? "verified" : "unverified"}{" "}
-              · Mobile {u.phoneVerifiedAt ? "verified" : "unverified"} · MFA{" "}
-              {u.mfaConfirmed ? "enabled" : "not enabled"}
+              · Mobile {u.phoneVerifiedAt ? "verified" : "unverified"} · Second
+              step{" "}
+              {u.mfaConfirmed
+                ? "authenticator app"
+                : u.smsMfa
+                  ? "SMS code"
+                  : "not enabled"}
             </p>
             <ActionForm action="profile">
               <div className="inline-fields">
@@ -1012,15 +1021,76 @@ export default async function Portal({
             <ActionForm action="preferences">
               <h3>Notification preferences</h3>
               <label className="check-label">
-                <input type="checkbox" name="email" defaultChecked />
+                <input
+                  type="checkbox"
+                  name="email"
+                  defaultChecked={preference?.email !== false}
+                />
                 Email notifications
               </label>
               <label className="check-label">
-                <input type="checkbox" name="sms" />
-                Optional SMS notifications (provider required)
+                <input
+                  type="checkbox"
+                  name="sms"
+                  defaultChecked={!!preference?.sms}
+                  disabled={!u.phoneVerifiedAt}
+                />
+                SMS notifications
+                {!channelConfigured("SMS") && (
+                  <span className="muted small"> · not yet connected</span>
+                )}
               </label>
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  name="whatsapp"
+                  defaultChecked={!!preference?.whatsapp}
+                  disabled={!u.phoneVerifiedAt}
+                />
+                WhatsApp notifications
+                {!channelConfigured("WHATSAPP") && (
+                  <span className="muted small"> · not yet connected</span>
+                )}
+              </label>
+              {!u.phoneVerifiedAt && (
+                <p className="small muted">
+                  Verify your mobile number to receive SMS or WhatsApp messages.
+                </p>
+              )}
               <button className="button secondary">Save preferences</button>
             </ActionForm>
+            {!u.mfaConfirmed && (
+              <ActionForm action="security.sms_mfa">
+                <h3>Sign-in code by SMS</h3>
+                <p className="small muted">
+                  {u.smsMfa
+                    ? "On. Each sign-in asks for a code sent to your verified mobile number."
+                    : "Add a second step to sign-in: a code sent to your verified mobile number. An authenticator app is stronger and replaces this when set up."}
+                </p>
+                <input
+                  type="hidden"
+                  name="enabled"
+                  value={u.smsMfa ? "off" : "on"}
+                />
+                <div className="inline-fields">
+                  <label>
+                    Confirm your password
+                    <input
+                      name="password"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                    />
+                  </label>
+                  <button
+                    className="button secondary"
+                    disabled={!u.smsMfa && !u.phoneVerifiedAt}
+                  >
+                    {u.smsMfa ? "Turn off SMS codes" : "Turn on SMS codes"}
+                  </button>
+                </div>
+              </ActionForm>
+            )}
             <div className="inline-fields">
               <Link className="text-link" href="/auth">
                 Set up authenticator ↗

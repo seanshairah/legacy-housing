@@ -20,6 +20,7 @@ import {
   Building2,
 } from "lucide-react";
 import { db } from "../../../lib/db";
+import { lockedAccounts } from "../../../domain/identity";
 import { requireUser } from "../../../lib/current-user";
 import { rolePermissions } from "../../../domain/access";
 import { money, account } from "../../../domain/finance";
@@ -1134,6 +1135,41 @@ export default async function Workspace({
                   (m) => m.propertyId === p && m.role === "ADMIN",
                 )}
               />
+              {hasPropertyCapability("settings") && (
+                <section className="panel">
+                  <div className="panel-head">
+                    <h2>Locked accounts</h2>
+                    <Badge>System administration</Badge>
+                  </div>
+                  <p className="small muted">
+                    An account locks after ten wrong sign-in attempts. The
+                    person can unlock it themselves with a recovery code, or you
+                    can unlock it here after confirming who they are. Unlocking
+                    ends their sessions and is recorded.
+                  </p>
+                  {(await lockedAccounts(u, p)).map((locked) => (
+                    <div className="record-card" key={locked.id}>
+                      <strong>{locked.name}</strong>
+                      <p className="small muted">
+                        {locked.email} · locked{" "}
+                        {locked.lockedAt?.toLocaleString("en-ZW")}
+                      </p>
+                      <ActionForm action="account.unlock" next={next}>
+                        <input type="hidden" name="userId" value={locked.id} />
+                        <div className="inline-fields">
+                          <label>
+                            How you confirmed their identity
+                            <input name="reason" required minLength={10} />
+                          </label>
+                          <button className="button secondary small-button">
+                            Unlock account
+                          </button>
+                        </div>
+                      </ActionForm>
+                    </div>
+                  ))}
+                </section>
+              )}
               <section className="panel">
                 <div className="panel-head">
                   <h2>Append-only activity record</h2>

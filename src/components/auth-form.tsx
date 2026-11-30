@@ -160,12 +160,19 @@ export function AuthForm() {
             </label>
           </>
         )}
-        {mode !== "verify" && (
+        {mode === "forgot" && (
           <label>
-            Email address
-            <input name="email" type="email" required autoComplete="email" />
+            Send the recovery code by
+            <select name="channel" defaultValue="EMAIL">
+              <option value="EMAIL">Email</option>
+              <option value="SMS">SMS to my verified mobile number</option>
+            </select>
           </label>
         )}
+        <label>
+          Email address
+          <input name="email" type="email" required autoComplete="email" />
+        </label>
         {!["forgot", "verify"].includes(mode) && (
           <label>
             Password
@@ -184,8 +191,14 @@ export function AuthForm() {
         {mode === "verify" && (
           <>
             <label>
-              Single-use verification or recovery code
-              <input name="token" required autoComplete="one-time-code" />
+              Six-digit code from your email or SMS
+              <input
+                name="token"
+                required
+                inputMode="numeric"
+                maxLength={100}
+                autoComplete="one-time-code"
+              />
             </label>
             <label>
               New password <span className="muted">(recovery only)</span>
@@ -235,7 +248,9 @@ export function AuthForm() {
           <label>
             Authenticator code{" "}
             <span className="muted">
-              {mode === "login" ? "(if enabled; required for staff)" : ""}
+              {mode === "login"
+                ? "(if enabled; required for staff. If you use SMS codes, leave this empty and one will be sent.)"
+                : ""}
             </span>
             <input
               name="code"
@@ -271,6 +286,39 @@ export function AuthForm() {
               ))}
             </ul>
           </div>
+        )}
+        {mode === "verify" && (
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={async (e) => {
+              const form = e.currentTarget.form;
+              const email = form
+                ? String(new FormData(form).get("email") || "")
+                : "";
+              if (!email) {
+                setMessage("Enter your email address to receive new codes.");
+                return;
+              }
+              setBusy(true);
+              try {
+                const response = await fetch("/api/auth", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "resend", email }),
+                });
+                const result = await response.json();
+                setMessage(result.error || result.message);
+              } catch {
+                setMessage("Connection failed. Please try again.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Send new verification codes
+          </button>
         )}
         <button disabled={busy} className="button full">
           {busy

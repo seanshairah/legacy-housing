@@ -7,6 +7,10 @@ const knownErrors = new Set([
   "SMS_PROVIDER_NOT_CONFIGURED",
   "EMAIL_DELIVERY_FAILED",
   "SMS_DELIVERY_FAILED",
+  "WHATSAPP_PROVIDER_NOT_CONFIGURED",
+  "WHATSAPP_DELIVERY_FAILED",
+  "WHATSAPP_NUMBER_ID_INVALID",
+  "EMAIL_QUOTA_DEFERRED",
   "UNSUPPORTED_NOTIFICATION_TEMPLATE_VERSION",
   "APP_URL_REQUIRES_HTTPS",
   "INVALID_IDENTITY_NOTIFICATION",
@@ -55,7 +59,13 @@ type OperationalFields = {
   propertyId?: string | null;
   attempt?: number;
   outcome?:
-    "delivered" | "retry" | "dead" | "recovered" | "failed" | "consumed";
+    | "delivered"
+    | "retry"
+    | "dead"
+    | "recovered"
+    | "failed"
+    | "consumed"
+    | "deferred";
   errorCode?: string;
   count?: number;
   durationMs?: number;

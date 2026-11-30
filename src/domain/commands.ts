@@ -4,6 +4,7 @@ import { reviewSecurityAlert } from "./monitoring";
 import { testConnector } from "../integrations";
 import { requestTenancyChange, reviewTenancyChange } from "./tenancy";
 import { z } from "zod";
+import { setSmsMfa, unlockAccount } from "./identity";
 import { db, transaction } from "../lib/db";
 import { type Actor, permit } from "./access";
 import { event } from "./events";
@@ -82,6 +83,10 @@ export async function command(
   const id = () => text(d.id),
     reason = () => text(d.reason);
   switch (action) {
+    case "security.sms_mfa":
+      return setSmsMfa(actor, d);
+    case "account.unlock":
+      return unlockAccount(actor, d);
     case "admissions.assign":
       return assignApplication(actor, id(), d);
     case "admissions.note":
@@ -295,12 +300,18 @@ export async function command(
             userId: actor.id,
             email: d.email === "on",
             sms: d.sms === "on",
+            whatsapp: d.whatsapp === "on",
           },
-          update: { email: d.email === "on", sms: d.sms === "on" },
+          update: {
+            email: d.email === "on",
+            sms: d.sms === "on",
+            whatsapp: d.whatsapp === "on",
+          },
         });
         await event(tx, actor.id, null, "preferences.updated", actor.id, {
           email: preferences.email,
           sms: preferences.sms,
+          whatsapp: preferences.whatsapp,
         });
         return preferences;
       });

@@ -1,5 +1,10 @@
-import { randomBytes } from "node:crypto";
-import { type Actor, permit, rolePermissions } from "./access";
+import { randomBytes, randomInt } from "node:crypto";
+import {
+  type Actor,
+  permit,
+  permitClientAdmin,
+  rolePermissions,
+} from "./access";
 import { securitySignal } from "../lib/security-monitor";
 import { z } from "zod";
 import { db, transaction } from "../lib/db";
@@ -38,34 +43,62 @@ export async function rateLimit(key: string, limit = 8) {
     throw new Error("RATE_LIMITED");
   }
 }
+// People type these codes from an SMS or email, so they are six digits, bound to
+// one account and kind, short-lived, and invalidated after five wrong attempts.
+export const CODE_TTL_MS = 15 * 60000;
+export const CODE_MAX_ATTEMPTS = 5;
+export const LOCKOUT_THRESHOLD = 10;
+export type CodeKind = "EMAIL" | "PHONE" | "RESET" | "MFA_SMS";
+export type CodeChannel = "EMAIL" | "SMS";
+const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
+export const codeHash = (userId: string, kind: string, code: string) =>
+  hash(`otp:${userId}:${kind}:${code}`);
+const outboxType: Record<CodeKind, string> = {
+  EMAIL: "identity.email",
+  PHONE: "identity.phone",
+  RESET: "identity.reset",
+  MFA_SMS: "identity.mfa_sms",
+};
+async function createCode(
+  tx: import("../lib/db").Tx,
+  userId: string,
+  kind: CodeKind,
+  channel: CodeChannel,
+) {
+  const raw = newCode();
+  await tx.challenge.updateMany({
+    where: { userId, kind, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+  await tx.challenge.create({
+    data: {
+      userId,
+      kind,
+      channel,
+      tokenHash: codeHash(userId, kind, raw),
+      expiresAt: new Date(Date.now() + CODE_TTL_MS),
+    },
+  });
+  await tx.outboxEvent.create({
+    data: {
+      type: outboxType[kind],
+      userId,
+      traceId: token(),
+      payload: { encrypted: encrypt(raw), channel },
+    },
+  });
+  return raw;
+}
 export async function issueChallenge(
   userId: string,
   kind: "EMAIL" | "PHONE" | "RESET",
+  channel: CodeChannel = kind === "PHONE" ? "SMS" : "EMAIL",
 ) {
-  const raw = token();
   await transaction(async (tx) => {
-    await tx.challenge.updateMany({
-      where: { userId, kind, consumedAt: null },
-      data: { consumedAt: new Date() },
-    });
-    await tx.challenge.create({
-      data: {
-        userId,
-        kind,
-        tokenHash: hash(raw),
-        expiresAt: new Date(Date.now() + 20 * 60000),
-      },
-    });
-    await tx.outboxEvent.create({
-      data: {
-        type: `identity.${kind.toLowerCase()}`,
-        userId,
-        traceId: token(),
-        payload: { encrypted: encrypt(raw) },
-      },
-    });
+    await createCode(tx, userId, kind, channel);
     await event(tx, userId, null, "identity.challenge_issued", userId, {
       kind,
+      channel,
     });
   });
 }
@@ -78,25 +111,8 @@ export async function register(input: unknown) {
     const user = await tx.user.create({
       data: { ...fields, passwordHash: digest },
     });
-    for (const kind of ["EMAIL", "PHONE"] as const) {
-      const raw = token();
-      await tx.challenge.create({
-        data: {
-          userId: user.id,
-          kind,
-          tokenHash: hash(raw),
-          expiresAt: new Date(Date.now() + 20 * 60000),
-        },
-      });
-      await tx.outboxEvent.create({
-        data: {
-          type: `identity.${kind.toLowerCase()}`,
-          userId: user.id,
-          traceId: token(),
-          payload: { encrypted: encrypt(raw) },
-        },
-      });
-    }
+    await createCode(tx, user.id, "EMAIL", "EMAIL");
+    await createCode(tx, user.id, "PHONE", "SMS");
     await event(tx, user.id, null, "identity.registered", user.id);
     return user.id;
   });
@@ -130,7 +146,7 @@ export async function consumeChallenge(raw: string, newPassword?: string) {
           ? { emailVerifiedAt: new Date() }
           : c.kind === "PHONE"
             ? { phoneVerifiedAt: new Date() }
-            : { passwordHash: password },
+            : { passwordHash: password, failedLogins: 0, lockedAt: null },
     });
     if (c.kind === "RESET") {
       await tx.session.deleteMany({ where: { userId: c.userId } });
@@ -148,6 +164,27 @@ export async function consumeChallenge(raw: string, newPassword?: string) {
     );
   });
 }
+async function recordFailedLogin(userId: string, email: string) {
+  const rows = await db.$queryRaw<
+    { failedLogins: number; lockedAt: Date | null }[]
+  >`
+    UPDATE "User" SET "failedLogins"="failedLogins"+1,
+      "lockedAt"=CASE WHEN "lockedAt" IS NULL AND "failedLogins"+1>=${LOCKOUT_THRESHOLD} THEN NOW() ELSE "lockedAt" END
+    WHERE id=${userId} RETURNING "failedLogins","lockedAt"`;
+  await securitySignal({ kind: "AUTH_FAILURE", subject: email });
+  if (rows[0]?.failedLogins === LOCKOUT_THRESHOLD)
+    await transaction((tx) =>
+      event(tx, "security", null, "identity.account_locked", userId, {
+        failedLogins: LOCKOUT_THRESHOLD,
+      }),
+    );
+}
+// Checks an SMS sign-in code. Returns false (after recording the attempt) rather
+// than throwing inside the transaction, so the attempt counter is never rolled back.
+async function consumeSmsSignInCode(userId: string, code: string) {
+  if (!/^\d{6}$/.test(code)) return false;
+  return matchCode(userId, ["MFA_SMS"], code, async () => undefined);
+}
 export async function login(email: string, password: string, code?: string) {
   email = z.string().email().parse(email).toLowerCase();
   password = z.string().min(1).max(128).parse(password);
@@ -162,23 +199,38 @@ export async function login(email: string, password: string, code?: string) {
   });
   const valid = await passwordMatches(password, u?.passwordHash || "");
   if (!u || !u.active || !valid) {
-    await securitySignal({ kind: "AUTH_FAILURE", subject: email });
+    if (u?.active) await recordFailedLogin(u.id, email);
+    else await securitySignal({ kind: "AUTH_FAILURE", subject: email });
     throw new Error("INVALID_CREDENTIALS");
   }
-  if (
-    u.mfaConfirmed &&
-    (!code || !verifyTotp(decrypt(u.mfaSecret!).toString(), code))
-  ) {
-    await securitySignal({ kind: "AUTH_FAILURE", subject: email });
-    throw new Error("MFA_CODE_REQUIRED");
+  // The lock is disclosed only after the correct password, so it never helps
+  // an attacker confirm an account. A reset code or an administrator unlocks it.
+  if (u.lockedAt) throw new Error("ACCOUNT_LOCKED_RESET_OR_CONTACT_ADMIN");
+  const staff = !!(
+    u.memberships.length ||
+    u.organisationMemberships.length ||
+    u.platformGrant
+  );
+  if (u.mfaConfirmed) {
+    if (!code || !verifyTotp(decrypt(u.mfaSecret!).toString(), code)) {
+      if (code) await recordFailedLogin(u.id, email);
+      throw new Error("MFA_CODE_REQUIRED");
+    }
+  } else if (staff) throw new Error("STAFF_MFA_ENROLLMENT_REQUIRED");
+  else if (u.smsMfa) {
+    if (!code) {
+      await rateLimit(`mfa-sms:${email}`, 5);
+      await transaction(async (tx) => {
+        await createCode(tx, u.id, "MFA_SMS", "SMS");
+        await event(tx, u.id, null, "identity.sms_code_sent", u.id);
+      });
+      throw new Error("SMS_CODE_SENT");
+    }
+    if (!(await consumeSmsSignInCode(u.id, code))) {
+      await recordFailedLogin(u.id, email);
+      throw new Error("SMS_CODE_INVALID_OR_EXPIRED");
+    }
   }
-  if (
-    (u.memberships.length ||
-      u.organisationMemberships.length ||
-      u.platformGrant) &&
-    !u.mfaConfirmed
-  )
-    throw new Error("STAFF_MFA_ENROLLMENT_REQUIRED");
   const upgradedDigest = !u.passwordHash.startsWith("scrypt$131072$8$1$")
     ? await passwordHash(password)
     : undefined;
@@ -195,6 +247,7 @@ export async function login(email: string, password: string, code?: string) {
     });
     if (
       !current.active ||
+      current.lockedAt ||
       current.passwordHash !== u.passwordHash ||
       current.mfaConfirmed !== u.mfaConfirmed ||
       current.mfaSecret !== u.mfaSecret ||
@@ -204,11 +257,13 @@ export async function login(email: string, password: string, code?: string) {
         !current.mfaConfirmed)
     )
       throw new Error("IDENTITY_CHANGED_SIGN_IN_AGAIN");
-    if (upgradedDigest)
-      await tx.user.update({
-        where: { id: u.id },
-        data: { passwordHash: upgradedDigest },
-      });
+    await tx.user.update({
+      where: { id: u.id },
+      data: {
+        failedLogins: 0,
+        ...(upgradedDigest ? { passwordHash: upgradedDigest } : {}),
+      },
+    });
     await tx.session.create({
       data: {
         userId: u.id,
@@ -219,6 +274,239 @@ export async function login(email: string, password: string, code?: string) {
     await event(tx, u.id, null, "session.created", u.id);
   });
   return raw;
+}
+// Shared matcher for typed codes. On a miss every live code of those kinds
+// records the attempt, and a code reaching the limit is spent.
+async function matchCode(
+  userId: string,
+  kinds: CodeKind[],
+  code: string,
+  apply: (tx: import("../lib/db").Tx, kind: CodeKind) => Promise<void>,
+) {
+  const matched = await transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+    const live = await tx.challenge.findMany({
+      where: {
+        userId,
+        kind: { in: kinds },
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+        attempts: { lt: CODE_MAX_ATTEMPTS },
+      },
+    });
+    const hit = live.find(
+      (c) => c.tokenHash === codeHash(userId, c.kind, code),
+    );
+    if (!hit) {
+      for (const c of live)
+        await tx.challenge.update({
+          where: { id: c.id },
+          data: {
+            attempts: { increment: 1 },
+            ...(c.attempts + 1 >= CODE_MAX_ATTEMPTS
+              ? { consumedAt: new Date() }
+              : {}),
+          },
+        });
+      return false;
+    }
+    await tx.challenge.update({
+      where: { id: hit.id },
+      data: { consumedAt: new Date() },
+    });
+    await apply(tx, hit.kind as CodeKind);
+    return true;
+  });
+  return matched;
+}
+const codeInput = z.object({
+  email: z
+    .string()
+    .email()
+    .transform((v) => v.toLowerCase()),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/),
+  password: z.string().min(12).max(128).optional(),
+});
+// Verifies an email or mobile code, or (with a new password) completes a reset.
+// A completed reset also clears a lockout and ends every session.
+export async function verifyCode(input: unknown) {
+  const d = codeInput.parse(input);
+  await rateLimit(`verify:${d.email}`, 10);
+  const u = await db.user.findUnique({ where: { email: d.email } });
+  if (!u?.active) throw new Error("INVALID_OR_EXPIRED_CODE");
+  const digest = d.password ? await passwordHash(d.password) : undefined;
+  const ok = await matchCode(
+    u.id,
+    digest ? ["RESET"] : ["EMAIL", "PHONE"],
+    d.code,
+    async (tx, kind) => {
+      if (kind === "RESET") {
+        await tx.user.update({
+          where: { id: u.id },
+          data: { passwordHash: digest!, failedLogins: 0, lockedAt: null },
+        });
+        await tx.session.deleteMany({ where: { userId: u.id } });
+        await tx.challenge.updateMany({
+          where: { userId: u.id, kind: "RESET", consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
+      } else
+        await tx.user.update({
+          where: { id: u.id },
+          data:
+            kind === "EMAIL"
+              ? { emailVerifiedAt: new Date() }
+              : { phoneVerifiedAt: new Date() },
+        });
+      await event(
+        tx,
+        u.id,
+        null,
+        `identity.${kind.toLowerCase()}.verified`,
+        u.id,
+      );
+    },
+  );
+  if (!ok) {
+    await securitySignal({ kind: "AUTH_FAILURE", subject: `code:${d.email}` });
+    throw new Error("INVALID_OR_EXPIRED_CODE");
+  }
+  const after = await db.user.findUniqueOrThrow({ where: { id: u.id } });
+  return {
+    emailVerified: !!after.emailVerifiedAt,
+    phoneVerified: !!after.phoneVerifiedAt,
+  };
+}
+// Sends fresh codes only for contacts not yet verified. The response never
+// reveals whether the email belongs to an account.
+export async function resendVerification(email: string) {
+  email = z.string().email().parse(email).toLowerCase();
+  await rateLimit(`resend:${email}`, 3);
+  const u = await db.user.findUnique({ where: { email } });
+  if (!u?.active) return;
+  await transaction(async (tx) => {
+    if (!u.emailVerifiedAt) await createCode(tx, u.id, "EMAIL", "EMAIL");
+    if (!u.phoneVerifiedAt) await createCode(tx, u.id, "PHONE", "SMS");
+    await event(tx, u.id, null, "identity.verification_resent", u.id);
+  });
+}
+// Recovery by email, or by SMS when the mobile number is already verified. An
+// unverified number never receives a reset code, so the code falls back to email.
+export async function requestPasswordReset(email: string, channel: unknown) {
+  email = z.string().email().parse(email).toLowerCase();
+  const wanted = z.enum(["EMAIL", "SMS"]).catch("EMAIL").parse(channel);
+  await rateLimit(`reset:${email}`, 4);
+  const u = await db.user.findUnique({ where: { email } });
+  if (!u?.active) return;
+  await issueChallenge(
+    u.id,
+    "RESET",
+    wanted === "SMS" && u.phoneVerifiedAt ? "SMS" : "EMAIL",
+  );
+}
+// Optional SMS second step for residents. Staff keep the authenticator app,
+// which is stronger and is required for every staff account.
+export async function setSmsMfa(actor: Actor, input: unknown) {
+  const d = z
+    .object({
+      password: z.string().min(1).max(128),
+      enabled: z.enum(["on", "off"]),
+    })
+    .parse(input);
+  const u = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
+  if (!u.active) throw new Error("UNAUTHENTICATED");
+  if (!(await passwordMatches(d.password, u.passwordHash))) {
+    await recordFailedLogin(u.id, u.email);
+    throw new Error("PASSWORD_CONFIRMATION_FAILED");
+  }
+  if (d.enabled === "on" && !u.phoneVerifiedAt)
+    throw new Error("VERIFY_MOBILE_BEFORE_SMS_MFA");
+  await transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: u.id },
+      data: { smsMfa: d.enabled === "on" },
+    });
+    await event(
+      tx,
+      u.id,
+      null,
+      d.enabled === "on"
+        ? "identity.sms_mfa_enabled"
+        : "identity.sms_mfa_disabled",
+      u.id,
+      {},
+      u.id,
+    );
+  });
+}
+async function linkedProperties(userId: string) {
+  const [memberships, applications] = await Promise.all([
+    db.membership.findMany({ where: { userId }, select: { propertyId: true } }),
+    db.application.findMany({
+      where: { userId },
+      select: { propertyId: true },
+    }),
+  ]);
+  return [
+    ...new Set([...memberships, ...applications].map((r) => r.propertyId)),
+  ];
+}
+// A System Administrator (property ADMIN) may unlock an account linked to a
+// property they administer; an unlinked account needs client-wide admin.
+export async function unlockAccount(actor: Actor, input: unknown) {
+  const d = z
+    .object({
+      userId: z.string().min(1),
+      reason: z.string().trim().min(10).max(2000),
+    })
+    .parse(input);
+  if (d.userId === actor.id) throw new Error("SELF_UNLOCK_NOT_ALLOWED");
+  const properties = await linkedProperties(d.userId);
+  let scope: string | null = null;
+  for (const propertyId of properties)
+    try {
+      await permit(actor, propertyId, "settings");
+      scope = propertyId;
+      break;
+    } catch {
+      /* try the next linked property */
+    }
+  if (!scope) await permitClientAdmin(actor);
+  await transaction(async (tx) => {
+    const changed = await tx.user.updateMany({
+      where: { id: d.userId, lockedAt: { not: null } },
+      data: { lockedAt: null, failedLogins: 0 },
+    });
+    if (changed.count !== 1) throw new Error("ACCOUNT_NOT_LOCKED");
+    await tx.session.deleteMany({ where: { userId: d.userId } });
+    await event(
+      tx,
+      actor.id,
+      scope,
+      "identity.account_unlocked",
+      d.userId,
+      { reason: d.reason },
+      d.userId,
+    );
+  });
+}
+export async function lockedAccounts(actor: Actor, propertyId: string) {
+  await permit(actor, propertyId, "settings");
+  return db.user.findMany({
+    where: {
+      lockedAt: { not: null },
+      OR: [
+        { memberships: { some: { propertyId } } },
+        { applications: { some: { propertyId } } },
+      ],
+    },
+    select: { id: true, name: true, email: true, lockedAt: true },
+    orderBy: { lockedAt: "desc" },
+    take: 50,
+  });
 }
 export async function session(raw?: string) {
   if (!raw || raw.length > 100) return null;
