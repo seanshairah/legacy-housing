@@ -7,10 +7,11 @@ import {
   register,
   login,
   consumeChallenge,
-  issueChallenge,
+  verifyCode,
+  resendVerification,
+  requestPasswordReset,
   enrollMfa,
   confirmMfa,
-  rateLimit,
   regenerateRecoveryCodes,
   recoverMfa,
   createInvitation,
@@ -19,7 +20,7 @@ import {
   acceptInvitation,
   session,
 } from "../../../domain/identity";
-import { db, transaction } from "../../../lib/db";
+import { transaction } from "../../../lib/db";
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
@@ -55,17 +56,42 @@ export async function POST(request: Request) {
       });
       return response;
     } else if (d.action === "verify") {
-      await consumeChallenge(z.string().parse(d.token), d.password);
-      result = { ok: true, message: "Verification complete. You may sign in." };
-    } else if (d.action === "forgot") {
-      const email = z.string().email().parse(d.email).toLowerCase();
-      await rateLimit(`reset:${email}`, 4);
-      const u = await db.user.findUnique({ where: { email } });
-      if (u) await issueChallenge(u.id, "RESET");
+      const raw = z.string().trim().max(100).parse(d.token);
+      if (/^\d{6}$/.test(raw)) {
+        const state = await verifyCode({
+          email: d.email,
+          code: raw,
+          ...(d.password ? { password: d.password } : {}),
+        });
+        result = {
+          ok: true,
+          message: d.password
+            ? "Password changed and every session ended. You may sign in."
+            : state.emailVerified && state.phoneVerified
+              ? "Email and mobile verified. Your account is active; you may sign in."
+              : `${state.emailVerified ? "Email" : "Mobile"} verified. Enter the code sent to your ${state.emailVerified ? "mobile number" : "email address"} to finish.`,
+        };
+      } else {
+        // Long single-use links issued before typed codes remain redeemable.
+        await consumeChallenge(raw, d.password);
+        result = {
+          ok: true,
+          message: "Verification complete. You may sign in.",
+        };
+      }
+    } else if (d.action === "resend") {
+      await resendVerification(z.string().parse(d.email));
       result = {
         ok: true,
         message:
-          "If an account exists, a recovery code has been queued. Delivery requires a configured provider.",
+          "If the account has an unverified contact, new codes are on their way. Earlier codes no longer work.",
+      };
+    } else if (d.action === "forgot") {
+      await requestPasswordReset(z.string().parse(d.email), d.channel);
+      result = {
+        ok: true,
+        message:
+          "If an account exists, a recovery code is on its way. Enter it under Verify with your new password.",
       };
     } else if (d.action === "enroll")
       result = { ok: true, ...(await enrollMfa(d.email, d.password)) };

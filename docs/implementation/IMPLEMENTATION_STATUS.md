@@ -40,3 +40,17 @@ Executed consolidated results: **115/115 database/service tests**, measured line
 Requested security/compliance/operations/integration deliverables are now present. [MIPF_TECHNICAL_READINESS.md](../MIPF_TECHNICAL_READINESS.md) explicitly separates verified functionality, incomplete engineering and external gates. Shared runtime remains blocked until every persistence caller uses the restricted tenant context; complete person-wide erasure/correction remains further work beyond the implemented document-disposal workflow. Production is not deployed or declared ready.
 
 Final boundary correction `0eb3bd8d4943a172eb41c9a4f732aa77df9a5f39` restricts the legacy organisation-administration fallback to MIPF and adds an explicit one-property escalation regression. The consolidated service suite now contains115 passing tests; final browser/build/CI evidence is in the linked report.
+
+## 30 November 2026 — review and continuation against master proposal PR/MIPF/2026-03
+
+Reviewed `main` at `ff2161c` by running it, then built the gaps the review found against the Scope of Works and the master proposal. Findings, fixes and remaining limits are in [CODE_REVIEW_2026-11-30.md](../audit/CODE_REVIEW_2026-11-30.md). One additive migration (`202611300001_platform_completion`).
+
+- Identity: six-digit email/SMS codes, resend, reset by email or verified SMS, lockout with self-service and System Administrator unlock, optional SMS sign-in codes for residents.
+- Messaging: per-channel delivery records, WhatsApp Business Cloud API adapter, included email allowance (3,000 a month, 100 a day, Harare time) with a sign-in reserve, preferences that reflect saved values.
+- Payments: Paynow express checkout for EcoCash and OneMoney, a one-time bounded hold extension when payment starts, polling for lost callbacks, an immediate check when the payer returns.
+- Operations: tiered SLA escalation (manager, then administration), lease reminders at 60/30/14/7/1 days to the student and lease staff.
+- Rooms: floor-by-floor plan with the five statuses, shared by students and staff.
+- Governance: the five proposal role names, Accommodation Administration KYC review, an active-student billing report with CSV, and a corrected hosting cost model (US$100 a month).
+- Dependencies: Next.js 16.4.6 and an `effect` override; `npm audit` reports 0 advisories.
+
+Executed results for this revision are recorded in [TEST_EVIDENCE.md](../testing/TEST_EVIDENCE.md).

@@ -199,16 +199,39 @@ export function identityNotification(
 ) {
   assertNotificationVersion(version);
   if (
-    !["identity.email", "identity.phone", "identity.reset"].includes(type) ||
-    !/^[A-Za-z0-9_-]{8,100}$/.test(code)
+    ![
+      "identity.email",
+      "identity.phone",
+      "identity.reset",
+      "identity.mfa_sms",
+    ].includes(type) ||
+    !/^[A-Za-z0-9_-]{6,100}$/.test(code)
   )
     throw new Error("INVALID_IDENTITY_NOTIFICATION");
   return {
     subject:
       type === "identity.reset"
         ? "Legacy Heights account recovery"
-        : "Legacy Heights account verification",
-    email: `Enter this single-use code on the verification page: ${code}`,
-    sms: `Legacy Heights verification: ${code}`,
+        : type === "identity.mfa_sms"
+          ? "Legacy Heights sign-in code"
+          : "Legacy Heights account verification",
+    email: `Enter this single-use code on the ${type === "identity.reset" ? "recovery" : "verification"} page: ${code}. It expires in 15 minutes. Legacy Heights staff will never ask you for it.`,
+    sms:
+      type === "identity.mfa_sms"
+        ? `Legacy Heights sign-in code: ${code}. Never share it.`
+        : type === "identity.reset"
+          ? `Legacy Heights recovery code: ${code}. Never share it.`
+          : `Legacy Heights verification: ${code}`,
   };
+}
+
+// In-app notices use the same reviewed wording as email and SMS, so residents
+// never see internal event codes such as "service_request sla_escalated".
+export function inAppNotice(type: string, reference: string) {
+  const known = Object.hasOwn(messages, type) ? messages[type] : undefined;
+  const [title, instruction] = known || [
+    "Account update",
+    "Your accommodation record was updated. Open your portal for details.",
+  ];
+  return { title, body: `${instruction} Reference: ${reference}.` };
 }

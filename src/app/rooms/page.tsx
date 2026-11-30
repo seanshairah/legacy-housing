@@ -20,6 +20,8 @@ import {
 } from "../../components/ui";
 import { currentUser } from "../../lib/current-user";
 import { money } from "../../domain/finance";
+import { FloorPlan } from "../../components/floor-plan";
+import { bedStatus, STATUS_LABEL } from "../../domain/occupancy";
 export const dynamic = "force-dynamic";
 export default async function Rooms({
   searchParams,
@@ -179,6 +181,22 @@ export default async function Rooms({
             )}
             {selected.buildings.map((b) => (
               <div key={b.id}>
+                <h3 className="plan-title">{b.name} · floor plan</h3>
+                <FloorPlan
+                  building={b.name}
+                  from={start}
+                  to={end}
+                  linkRooms
+                  floors={b.floors.map((f) => ({
+                    ...f,
+                    rooms: f.rooms.filter(
+                      (r) =>
+                        !q.category ||
+                        r.category === q.category ||
+                        (q.category === "ACCESSIBLE" && r.accessible),
+                    ),
+                  }))}
+                />
                 {b.floors.map((f) => (
                   <section key={f.id} className="floor-section">
                     <div className="floor-heading">
@@ -199,12 +217,16 @@ export default async function Rooms({
                             (q.category === "ACCESSIBLE" && r.accessible),
                         )
                         .map((r) => (
-                          <article key={r.id} className="room-card">
+                          <article
+                            key={r.id}
+                            id={`room-${r.id}`}
+                            className="room-card"
+                          >
                             <div className="room-plan">
                               <div className="plan-door" />
                               {r.beds.map((bed) => (
                                 <div
-                                  className={`plan-bed ${bed.blocked || bed.reservations.some((v) => v.state !== "HOLD" || v.expiresAt! > new Date()) ? "occupied" : ""}`}
+                                  className={`plan-bed ${bedStatus(bed, start, end) === "AVAILABLE" ? "" : "occupied"}`}
                                   key={bed.id}
                                 >
                                   <BedDouble size={30} />
@@ -236,13 +258,8 @@ export default async function Rooms({
                             </p>
                             <div className="bed-list">
                               {r.beds.map((bed) => {
-                                const available =
-                                  !bed.blocked &&
-                                  !bed.reservations.some(
-                                    (v) =>
-                                      v.state !== "HOLD" ||
-                                      v.expiresAt! > new Date(),
-                                  );
+                                const status = bedStatus(bed, start, end);
+                                const available = status === "AVAILABLE";
                                 const quote = quoteRates(
                                   {
                                     bedId: bed.id,
@@ -261,11 +278,7 @@ export default async function Rooms({
                                         className={`availability-dot ${available ? "" : "unavailable"}`}
                                       />
                                       {bed.label}{" "}
-                                      <small>
-                                        {available
-                                          ? "Available"
-                                          : "Unavailable"}
-                                      </small>
+                                      <small>{STATUS_LABEL[status]}</small>
                                     </span>
                                     <p
                                       className="small muted"

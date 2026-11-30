@@ -466,8 +466,7 @@ test("F03 identity delivery, verification, recovery, MFA, cookies, sessions and 
                   ),
               )
               .at(-1)
-              ?.text?.split(": ")
-              .at(-1) || "";
+              ?.text?.match(/\b(\d{6})\b/)?.[1] || "";
           return value !== previous ? value : "";
         },
         { timeout: 40000 },
@@ -483,12 +482,11 @@ test("F03 identity delivery, verification, recovery, MFA, cookies, sessions and 
     const token = await code(channel, recipient);
     if (channel === "email") emailCode = token;
     await page.getByRole("button", { name: "Verify", exact: true }).click();
-    await page
-      .getByLabel("Single-use verification or recovery code")
-      .fill(token);
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel("Six-digit code from your email or SMS").fill(token);
     await page.getByRole("button", { name: "Verify code" }).click();
     await expect(page.getByRole("status")).toContainText(
-      "Verification complete",
+      channel === "email" ? "Email verified" : "Email and mobile verified",
     );
   }
   await page.getByRole("button", { name: "MFA", exact: true }).click();
@@ -535,6 +533,7 @@ test("F03 identity delivery, verification, recovery, MFA, cookies, sessions and 
     headers: { Origin: origin },
     data: {
       action: "verify",
+      email,
       token: recovery,
       password: "New synthetic recovered password 2026!",
     },
@@ -545,7 +544,12 @@ test("F03 identity delivery, verification, recovery, MFA, cookies, sessions and 
     (
       await context.request.post("/api/auth", {
         headers: { Origin: origin },
-        data: { action: "verify", token: recovery, password: f.password },
+        data: {
+          action: "verify",
+          email,
+          token: recovery,
+          password: f.password,
+        },
       })
     ).status(),
   ).toBe(400);

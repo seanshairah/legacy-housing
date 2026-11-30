@@ -20,6 +20,11 @@ import {
   Building2,
 } from "lucide-react";
 import { db } from "../../../lib/db";
+import { lockedAccounts } from "../../../domain/identity";
+import { roleLabel } from "../../../domain/roles";
+import { FloorPlan } from "../../../components/floor-plan";
+import { BillingPanel } from "../../../components/billing-panel";
+import { bedStatus, STATUS_LABEL } from "../../../domain/occupancy";
 import { requireUser } from "../../../lib/current-user";
 import { rolePermissions } from "../../../domain/access";
 import { money, account } from "../../../domain/finance";
@@ -95,6 +100,8 @@ export default async function Workspace({
     page = Math.max(1, Math.min(10000, parseInt(q.page || "1") || 1)),
     skip = (page - 1) * 20;
   await activity(u.id, p, "workspace.viewed", section);
+  const today = new Date(),
+    tomorrow = new Date(today.getTime() + 86400000);
   const hasPropertyCapability = (capability: string) =>
     u.memberships.some(
       (m) =>
@@ -216,7 +223,7 @@ export default async function Workspace({
             <strong>{u.name}</strong>
             <small>
               {u.memberships
-                .map((m) => m.role)
+                .map((m) => roleLabel(m.role))
                 .filter((v, i, a) => a.indexOf(v) === i)
                 .join(" · ")}
             </small>
@@ -520,8 +527,14 @@ export default async function Workspace({
                                   reservations: {
                                     where: {
                                       state: {
-                                        in: ["ACTIVE", "CONFIRMED", "HOLD"],
+                                        in: [
+                                          "ACTIVE",
+                                          "CONFIRMED",
+                                          "HOLD",
+                                          "BLOCKED",
+                                        ],
                                       },
+                                      endAt: { gt: new Date() },
                                     },
                                   },
                                 },
@@ -535,6 +548,12 @@ export default async function Workspace({
                 ).map((b) => (
                   <div key={b.id}>
                     <h3>{b.name}</h3>
+                    <FloorPlan
+                      building={b.name}
+                      floors={b.floors}
+                      from={today}
+                      to={tomorrow}
+                    />
                     {b.floors.map((f) => (
                       <div key={f.id}>
                         <div className="floor-heading">
@@ -557,21 +576,32 @@ export default async function Workspace({
                                     <strong>{bed.label}</strong>
                                     <small>{bed.id}</small>
                                   </div>
-                                  <Badge
-                                    tone={
-                                      bed.blocked
-                                        ? "red"
-                                        : bed.reservations.length
-                                          ? ""
-                                          : "green"
-                                    }
-                                  >
-                                    {bed.blocked
-                                      ? "Blocked"
-                                      : bed.reservations.length
-                                        ? "Committed"
-                                        : "Uncommitted"}
-                                  </Badge>
+                                  {(() => {
+                                    const status = bedStatus(
+                                      bed,
+                                      today,
+                                      tomorrow,
+                                    );
+                                    const upcoming = bed.reservations.filter(
+                                      (r) => r.startAt >= tomorrow,
+                                    ).length;
+                                    return (
+                                      <Badge
+                                        tone={
+                                          status === "MAINTENANCE"
+                                            ? "red"
+                                            : status === "AVAILABLE"
+                                              ? "green"
+                                              : ""
+                                        }
+                                      >
+                                        {STATUS_LABEL[status]} today
+                                        {upcoming
+                                          ? ` · ${upcoming} upcoming`
+                                          : ""}
+                                      </Badge>
+                                    );
+                                  })()}
                                   <ActionForm
                                     action="bed.block"
                                     next={next}
@@ -1006,6 +1036,18 @@ export default async function Workspace({
                       <h3>{t.subject}</h3>
                       <p className="small muted">
                         {t.user.name} · {t.type} · {t.category} · {t.priority}
+                        {t.escalationLevel > 0 &&
+                          !["RESOLVED", "CLOSED"].includes(t.status) && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              <strong>
+                                {t.escalationLevel === 1
+                                  ? "Escalated to property manager"
+                                  : "Escalated to administration"}
+                              </strong>
+                            </>
+                          )}
                       </p>
                     </div>
                     <Badge
@@ -1134,6 +1176,41 @@ export default async function Workspace({
                   (m) => m.propertyId === p && m.role === "ADMIN",
                 )}
               />
+              {hasPropertyCapability("settings") && (
+                <section className="panel">
+                  <div className="panel-head">
+                    <h2>Locked accounts</h2>
+                    <Badge>System administration</Badge>
+                  </div>
+                  <p className="small muted">
+                    An account locks after ten wrong sign-in attempts. The
+                    person can unlock it themselves with a recovery code, or you
+                    can unlock it here after confirming who they are. Unlocking
+                    ends their sessions and is recorded.
+                  </p>
+                  {(await lockedAccounts(u, p)).map((locked) => (
+                    <div className="record-card" key={locked.id}>
+                      <strong>{locked.name}</strong>
+                      <p className="small muted">
+                        {locked.email} · locked{" "}
+                        {locked.lockedAt?.toLocaleString("en-ZW")}
+                      </p>
+                      <ActionForm action="account.unlock" next={next}>
+                        <input type="hidden" name="userId" value={locked.id} />
+                        <div className="inline-fields">
+                          <label>
+                            How you confirmed their identity
+                            <input name="reason" required minLength={10} />
+                          </label>
+                          <button className="button secondary small-button">
+                            Unlock account
+                          </button>
+                        </div>
+                      </ActionForm>
+                    </div>
+                  ))}
+                </section>
+              )}
               <section className="panel">
                 <div className="panel-head">
                   <h2>Append-only activity record</h2>
@@ -1204,6 +1281,13 @@ export default async function Workspace({
                 propertyId={p}
                 roles={Object.keys(rolePermissions)}
               />
+              <BillingPanel
+                actor={u}
+                propertyId={p}
+                currency={selected.currency}
+                start={q.billingStart}
+                months={q.billingMonths}
+              />
               <RetentionPanel
                 actor={u}
                 propertyId={p}
@@ -1250,6 +1334,19 @@ async function AuditRows({ propertyId }: { propertyId: string }) {
     orderBy: { createdAt: "desc" },
     take: 30,
   });
+  // Show people by name; automated actors (worker, scheduler) by role.
+  const people = new Map(
+    (
+      await db.user.findMany({
+        where: { id: { in: [...new Set(rows.map((r) => r.actorId))] } },
+        select: { id: true, name: true },
+      })
+    ).map((u) => [u.id, u.name]),
+  );
+  const describe = (action: string) => {
+    const text = action.replaceAll(".", " · ").replaceAll("_", " ");
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
   return rows.length ? (
     <div className="table-wrap">
       <table>
@@ -1267,8 +1364,11 @@ async function AuditRows({ propertyId }: { propertyId: string }) {
               <td>
                 {a.createdAt.toISOString().replace("T", " ").slice(0, 19)}
               </td>
-              <td>{a.action}</td>
-              <td>{a.actorId}</td>
+              <td title={a.action}>{describe(a.action)}</td>
+              <td>
+                {people.get(a.actorId) ||
+                  `System (${a.actorId.replaceAll("-", " ")})`}
+              </td>
               <td>
                 <code>{a.objectId.slice(0, 16)}</code>
               </td>
@@ -1585,6 +1685,12 @@ async function Integrations({ propertyId }: { propertyId: string }) {
             "SMS Pop account and approved sender required",
           ],
           [
+            "WHATSAPP",
+            "WhatsApp notices",
+            "Opted-in notices through the Fund's WhatsApp Business number",
+            "Business account, approved template and access token required",
+          ],
+          [
             "SIGNATURE",
             "Electronic signature",
             "Manual signed-upload evidence workflow available",
@@ -1753,7 +1859,7 @@ async function Settings({
             {members.map((m) => (
               <tr key={m.id}>
                 <td>{m.user.name}</td>
-                <td>{m.role}</td>
+                <td>{roleLabel(m.role)}</td>
                 <td>
                   <ActionForm action="membership.revoke" next={next} id={m.id}>
                     <button className="text-button danger">Revoke grant</button>

@@ -15,6 +15,10 @@ if (full) {
     EMAIL_FROM: "training@example.invalid",
     SMSPOP_API_KEY: "fixture-sms-key",
     SMSPOP_SENDER_ID: "TEST",
+    // The journeys send far more than the production allowance of 100 emails a
+    // day through the fixture provider; quota behaviour has its own tests.
+    EMAIL_DAILY_LIMIT: "1000000",
+    EMAIL_MONTHLY_LIMIT: "1000000",
   });
 }
 export default defineConfig({

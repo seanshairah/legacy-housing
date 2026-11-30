@@ -1,5 +1,6 @@
 import { securitySignal } from "../../../../lib/security-monitor";
 import { financialReconciliation } from "../../../../domain/reporting";
+import { activeStudentBilling, billingCsv } from "../../../../domain/billing";
 import { activity } from "../../../../lib/activity";
 import { connectors } from "../../../../integrations";
 import { transaction } from "../../../../lib/db";
@@ -214,6 +215,25 @@ export async function GET(
       p = query.get("propertyId") || "",
       page = Math.max(1, Math.min(10000, Number(query.get("page")) || 1)),
       skip = (page - 1) * 50;
+    if (resource === "billing") {
+      const report = await activeStudentBilling(actor, p, {
+        start: query.get("start") || "",
+        months: query.get("months") || "6",
+      });
+      await activity(actor.id, p, "billing.exported", p);
+      return new Response(
+        billingCsv(report)
+          .map((r) => r.map(csvCell).join(","))
+          .join("\r\n"),
+        {
+          headers: {
+            "Content-Type": "text/csv",
+            "Content-Disposition": `attachment; filename="legacy-active-students-${report.from.toISOString().slice(0, 7)}.csv"`,
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    }
     if (resource === "reconciliation") {
       const report = await financialReconciliation(
         actor,

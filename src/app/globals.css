@@ -2069,3 +2069,136 @@ footer,
   min-height: 32px;
   margin-block: 4px;
 }
+
+/* Floor plan: one tile per room, status in words, one marker per bed. */
+:root {
+  --status-available: #3f7a52;
+  --status-held: #b8862b;
+  --status-reserved: #3c6b8e;
+  --status-occupied: #8a8f87;
+  --status-maintenance: #a8453a;
+}
+.plan-title {
+  margin: 28px 0 8px;
+}
+.floor-plan {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 16px;
+  margin-bottom: 24px;
+}
+.plan-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.plan-floor + .plan-floor {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.plan-floor-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.plan-floor-head h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.plan-rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plan-room > a,
+.plan-room > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 84px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--status-occupied);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  text-decoration: none;
+}
+.plan-room > a:hover {
+  border-color: var(--green);
+}
+.plan-room > a:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.plan-room.available > * {
+  border-left-color: var(--status-available);
+  background: #f2f7f1;
+}
+.plan-room.held > * {
+  border-left-color: var(--status-held);
+}
+.plan-room.reserved > * {
+  border-left-color: var(--status-reserved);
+}
+.plan-room.maintenance > * {
+  border-left-color: var(--status-maintenance);
+}
+.plan-room-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+.plan-room-status {
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: auto;
+}
+.plan-pips {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.plan-pip {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--status-occupied);
+}
+.plan-pip.available {
+  background: var(--status-available);
+}
+.plan-pip.held {
+  background: var(--status-held);
+}
+.plan-pip.reserved {
+  background: var(--status-reserved);
+}
+.plan-pip.maintenance {
+  background: var(--status-maintenance);
+}
+@media (max-width: 640px) {
+  .plan-rooms {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+  .floor-plan {
+    padding: 12px;
+  }
+}

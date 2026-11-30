@@ -19,6 +19,9 @@ model User {
   phoneVerifiedAt DateTime?
   mfaSecret String?
   mfaConfirmed Boolean @default(false)
+  smsMfa Boolean @default(false)
+  failedLogins Int @default(0)
+  lockedAt DateTime?
   active Boolean @default(true)
   createdAt DateTime @default(now())
   evidenceRecorded PaymentEvidence[] @relation("EvidenceRecorder")
@@ -78,7 +81,10 @@ model Challenge {
   tokenHash String @unique
   expiresAt DateTime
   consumedAt DateTime?
+  attempts Int @default(0)
+  channel String @default("EMAIL")
   user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([userId,kind,consumedAt])
 }
 model RateLimit {
   key String @id
@@ -303,6 +309,8 @@ model Payment {
   bankReference String?
   proposedBy String?
   approvedBy String?
+  paynowChannel String @default("WEB")
+  lastPolledAt DateTime?
   createdAt DateTime @default(now())
   settledAt DateTime?
   user User @relation(fields:[userId],references:[id],onDelete:Restrict)
@@ -313,6 +321,7 @@ model Payment {
   refunds Refund[]
   evidence PaymentEvidence?
   disputes PaymentDispute[]
+  @@index([method,status])
 }
 model Allocation {
   id String @id @default(cuid())
@@ -418,6 +427,8 @@ model Ticket {
   resolutionConfirmedBy String?
   confirmedByUser User? @relation("TicketConfirmation",fields:[resolutionConfirmedBy],references:[id],onDelete:Restrict,onUpdate:NoAction)
   reopenedCount Int @default(0)
+  escalationLevel Int @default(0)
+  escalatedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   property Property @relation(fields:[propertyId],references:[id],onDelete:Restrict)
@@ -476,7 +487,22 @@ model OutboxEvent {
   lockedAt DateTime?
   lastError String?
   createdAt DateTime @default(now())
+  deliveries Delivery[]
   @@index([state,availableAt])
+}
+model Delivery {
+  id String @id @default(cuid())
+  outboxEventId String
+  userId String?
+  channel String
+  state String @default("PENDING")
+  attempts Int @default(0)
+  lastError String?
+  createdAt DateTime @default(now())
+  deliveredAt DateTime?
+  outboxEvent OutboxEvent @relation(fields:[outboxEventId],references:[id],onDelete:Cascade)
+  @@unique([outboxEventId,channel])
+  @@index([channel,state,deliveredAt])
 }
 model InboxEvent {
   id String @id @default(cuid())
@@ -536,6 +562,7 @@ model NotificationPreference {
   userId String @id
   email Boolean @default(true)
   sms Boolean @default(false)
+  whatsapp Boolean @default(false)
 }
 model ApiKey {
   id String @id @default(cuid())

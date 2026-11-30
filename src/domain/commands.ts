@@ -4,6 +4,7 @@ import { reviewSecurityAlert } from "./monitoring";
 import { testConnector } from "../integrations";
 import { requestTenancyChange, reviewTenancyChange } from "./tenancy";
 import { z } from "zod";
+import { setSmsMfa, unlockAccount } from "./identity";
 import { db, transaction } from "../lib/db";
 import { type Actor, permit } from "./access";
 import { event } from "./events";
@@ -82,6 +83,10 @@ export async function command(
   const id = () => text(d.id),
     reason = () => text(d.reason);
   switch (action) {
+    case "security.sms_mfa":
+      return setSmsMfa(actor, d);
+    case "account.unlock":
+      return unlockAccount(actor, d);
     case "admissions.assign":
       return assignApplication(actor, id(), d);
     case "admissions.note":
@@ -295,12 +300,18 @@ export async function command(
             userId: actor.id,
             email: d.email === "on",
             sms: d.sms === "on",
+            whatsapp: d.whatsapp === "on",
           },
-          update: { email: d.email === "on", sms: d.sms === "on" },
+          update: {
+            email: d.email === "on",
+            sms: d.sms === "on",
+            whatsapp: d.whatsapp === "on",
+          },
         });
         await event(tx, actor.id, null, "preferences.updated", actor.id, {
           email: preferences.email,
           sms: preferences.sms,
+          whatsapp: preferences.whatsapp,
         });
         return preferences;
       });
@@ -442,9 +453,19 @@ export async function command(
     case "charge":
       return issueCharge(actor, d);
     case "payment": {
-      const payment = await proposePayment(actor, d);
+      // The portal offers Paynow by web checkout or by an express prompt to an
+      // EcoCash or OneMoney wallet; all three settle through the same merchant.
+      const choice = String(d.method || "");
+      const express = /^PAYNOW_(ECOCASH|ONEMONEY)$/.exec(choice)?.[1];
+      const payment = await proposePayment(actor, {
+        ...d,
+        method: express ? "PAYNOW" : d.method,
+        paynowChannel: express || "WEB",
+      });
       if (payment.method === "PAYNOW")
-        return { redirect: await initiatePaynow(actor, payment.id) };
+        return {
+          redirect: await initiatePaynow(actor, payment.id, d.walletPhone),
+        };
       return payment;
     }
     case "proof.review":

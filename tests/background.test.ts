@@ -319,3 +319,67 @@ it("lease expiry reminders traverse more than 100 leases and daily replays creat
     }),
   ).toBe(105);
 });
+
+it("escalates an overdue request once per tier: manager first, then administration", async () => {
+  const f = await fullFixture();
+  const now = new Date();
+  const ticket = await db.ticket.create({
+    data: {
+      propertyId: f.property.id,
+      userId: f.people.RESIDENT.id,
+      type: "MAINTENANCE",
+      category: "Plumbing",
+      priority: "URGENT",
+      subject: "Synthetic leaking tap",
+      body: "Synthetic tiered escalation",
+      dueAt: new Date(now.getTime() - 3600000),
+    },
+  });
+  const notices = (userId: string) =>
+    db.notification.count({
+      where: { userId, body: { contains: ticket.id } },
+    });
+  await scheduledReminders(now);
+  await scheduledReminders(new Date(now.getTime() + 3600000));
+  expect(
+    (await db.ticket.findUniqueOrThrow({ where: { id: ticket.id } }))
+      .escalationLevel,
+  ).toBe(1);
+  expect(await notices(f.people.PROPERTY_MANAGER.id)).toBe(1);
+  expect(await notices(f.people.ADMIN.id)).toBe(0);
+  const later = new Date(now.getTime() + 24 * 3600000);
+  await scheduledReminders(later);
+  await scheduledReminders(new Date(later.getTime() + 3600000));
+  expect(
+    (await db.ticket.findUniqueOrThrow({ where: { id: ticket.id } }))
+      .escalationLevel,
+  ).toBe(2);
+  expect(await notices(f.people.ADMIN.id)).toBe(1);
+  expect(await notices(f.people.PROPERTY_MANAGER.id)).toBe(1);
+  expect(
+    await db.auditEvent.count({
+      where: { objectId: ticket.id, action: "service_request.sla_escalated" },
+    }),
+  ).toBe(2);
+});
+
+it("lease reminders fire at 60, 30, 14, 7 and 1 days, never daily", async () => {
+  const { leaseMilestone } = await import("../src/domain/scheduler");
+  const now = new Date("2026-12-01T08:00:00Z");
+  const at = (days: number) => new Date(now.getTime() + days * 86400000);
+  expect(leaseMilestone(at(75), now)).toBeNull();
+  expect(leaseMilestone(at(60), now)).toBe(60);
+  expect(leaseMilestone(at(45), now)).toBe(60);
+  expect(leaseMilestone(at(30), now)).toBe(30);
+  expect(leaseMilestone(at(29), now)).toBe(30);
+  expect(leaseMilestone(at(10), now)).toBe(14);
+  expect(leaseMilestone(at(7), now)).toBe(7);
+  expect(leaseMilestone(at(0.5), now)).toBe(1);
+  expect(leaseMilestone(at(-1), now)).toBeNull();
+  const reminders = new Set(
+    Array.from({ length: 61 }, (_, day) => leaseMilestone(at(60 - day), now)),
+  );
+  expect([...reminders].filter(Boolean).sort((a, b) => a! - b!)).toEqual([
+    1, 7, 14, 30, 60,
+  ]);
+});

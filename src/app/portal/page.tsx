@@ -18,6 +18,8 @@ import {
 import { requireUser } from "../../lib/current-user";
 import { db } from "../../lib/db";
 import { money, account } from "../../domain/finance";
+import { channelConfigured } from "../../domain/channels";
+import { checkReturnedPayment } from "../../domain/paynow";
 import {
   Brand,
   PageHead,
@@ -35,6 +37,7 @@ export default async function Portal({
   const u = await requireUser(),
     q = await searchParams;
   await activity(u.id, null, "portal.viewed", u.id);
+  if (q.payment) await checkReturnedPayment(u.id, q.payment);
   const [applications, documents, payments, tickets, notices, leases] =
     await Promise.all([
       db.application.findMany({
@@ -88,6 +91,9 @@ export default async function Portal({
     },
     include: { room: { include: { floor: { include: { building: true } } } } },
     orderBy: { label: "asc" },
+  });
+  const preference = await db.notificationPreference.findUnique({
+    where: { userId: u.id },
   });
   const privacyRequests = await db.privacyRequest.findMany({
     where: { userId: u.id },
@@ -201,6 +207,27 @@ export default async function Portal({
               {q.success}
             </div>
           )}
+          {q.payment &&
+            (() => {
+              const returned = payments.find((p) => p.id === q.payment);
+              if (!returned) return null;
+              const text =
+                returned.status === "PAID"
+                  ? "Payment confirmed by Paynow. Your receipt is ready below."
+                  : ["FAILED", "CANCELLED"].includes(returned.status)
+                    ? "The payment was not completed, so nothing was charged. You can try again."
+                    : q.notice === "approve"
+                      ? "Check your phone and approve the payment with your wallet PIN. This page updates when Paynow confirms it."
+                      : "Waiting for Paynow to confirm the payment. This page updates automatically.";
+              return (
+                <div
+                  role="status"
+                  className={`notice${["FAILED", "CANCELLED"].includes(returned.status) ? " error" : ""}`}
+                >
+                  {text}
+                </div>
+              );
+            })()}
           {offers.map((offer) => (
             <section key={offer.id} className="notice">
               <h3>A space is available at {offer.property.name}</h3>
@@ -479,10 +506,27 @@ export default async function Portal({
                     Payment method
                     <select name="method">
                       <option value="BANK">Bank transfer · proof review</option>
+                      <option value="PAYNOW_ECOCASH">
+                        EcoCash · approve on your phone
+                      </option>
+                      <option value="PAYNOW_ONEMONEY">
+                        OneMoney · approve on your phone
+                      </option>
                       <option value="PAYNOW">
-                        Paynow · requires live configuration
+                        Paynow checkout · card, EcoCash or OneMoney
                       </option>
                     </select>
+                  </label>
+                  <label>
+                    Wallet number{" "}
+                    <span className="muted">(EcoCash or OneMoney)</span>
+                    <input
+                      name="walletPhone"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="077…"
+                      maxLength={16}
+                    />
                   </label>
                   <label>
                     Scanned proof
@@ -936,8 +980,13 @@ export default async function Portal({
             </div>
             <p>
               {u.email} · Email {u.emailVerifiedAt ? "verified" : "unverified"}{" "}
-              · Mobile {u.phoneVerifiedAt ? "verified" : "unverified"} · MFA{" "}
-              {u.mfaConfirmed ? "enabled" : "not enabled"}
+              · Mobile {u.phoneVerifiedAt ? "verified" : "unverified"} · Second
+              step{" "}
+              {u.mfaConfirmed
+                ? "authenticator app"
+                : u.smsMfa
+                  ? "SMS code"
+                  : "not enabled"}
             </p>
             <ActionForm action="profile">
               <div className="inline-fields">
@@ -1012,15 +1061,76 @@ export default async function Portal({
             <ActionForm action="preferences">
               <h3>Notification preferences</h3>
               <label className="check-label">
-                <input type="checkbox" name="email" defaultChecked />
+                <input
+                  type="checkbox"
+                  name="email"
+                  defaultChecked={preference?.email !== false}
+                />
                 Email notifications
               </label>
               <label className="check-label">
-                <input type="checkbox" name="sms" />
-                Optional SMS notifications (provider required)
+                <input
+                  type="checkbox"
+                  name="sms"
+                  defaultChecked={!!preference?.sms}
+                  disabled={!u.phoneVerifiedAt}
+                />
+                SMS notifications
+                {!channelConfigured("SMS") && (
+                  <span className="muted small"> · not yet connected</span>
+                )}
               </label>
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  name="whatsapp"
+                  defaultChecked={!!preference?.whatsapp}
+                  disabled={!u.phoneVerifiedAt}
+                />
+                WhatsApp notifications
+                {!channelConfigured("WHATSAPP") && (
+                  <span className="muted small"> · not yet connected</span>
+                )}
+              </label>
+              {!u.phoneVerifiedAt && (
+                <p className="small muted">
+                  Verify your mobile number to receive SMS or WhatsApp messages.
+                </p>
+              )}
               <button className="button secondary">Save preferences</button>
             </ActionForm>
+            {!u.mfaConfirmed && (
+              <ActionForm action="security.sms_mfa">
+                <h3>Sign-in code by SMS</h3>
+                <p className="small muted">
+                  {u.smsMfa
+                    ? "On. Each sign-in asks for a code sent to your verified mobile number."
+                    : "Add a second step to sign-in: a code sent to your verified mobile number. An authenticator app is stronger and replaces this when set up."}
+                </p>
+                <input
+                  type="hidden"
+                  name="enabled"
+                  value={u.smsMfa ? "off" : "on"}
+                />
+                <div className="inline-fields">
+                  <label>
+                    Confirm your password
+                    <input
+                      name="password"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                    />
+                  </label>
+                  <button
+                    className="button secondary"
+                    disabled={!u.smsMfa && !u.phoneVerifiedAt}
+                  >
+                    {u.smsMfa ? "Turn off SMS codes" : "Turn on SMS codes"}
+                  </button>
+                </div>
+              </ActionForm>
+            )}
             <div className="inline-fields">
               <Link className="text-link" href="/auth">
                 Set up authenticator ↗
