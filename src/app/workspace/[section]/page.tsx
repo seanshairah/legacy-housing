@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { db } from "../../../lib/db";
 import { lockedAccounts } from "../../../domain/identity";
+import { FloorPlan } from "../../../components/floor-plan";
+import { bedStatus, STATUS_LABEL } from "../../../domain/occupancy";
 import { requireUser } from "../../../lib/current-user";
 import { rolePermissions } from "../../../domain/access";
 import { money, account } from "../../../domain/finance";
@@ -96,6 +98,8 @@ export default async function Workspace({
     page = Math.max(1, Math.min(10000, parseInt(q.page || "1") || 1)),
     skip = (page - 1) * 20;
   await activity(u.id, p, "workspace.viewed", section);
+  const today = new Date(),
+    tomorrow = new Date(today.getTime() + 86400000);
   const hasPropertyCapability = (capability: string) =>
     u.memberships.some(
       (m) =>
@@ -521,8 +525,14 @@ export default async function Workspace({
                                   reservations: {
                                     where: {
                                       state: {
-                                        in: ["ACTIVE", "CONFIRMED", "HOLD"],
+                                        in: [
+                                          "ACTIVE",
+                                          "CONFIRMED",
+                                          "HOLD",
+                                          "BLOCKED",
+                                        ],
                                       },
+                                      endAt: { gt: new Date() },
                                     },
                                   },
                                 },
@@ -536,6 +546,12 @@ export default async function Workspace({
                 ).map((b) => (
                   <div key={b.id}>
                     <h3>{b.name}</h3>
+                    <FloorPlan
+                      building={b.name}
+                      floors={b.floors}
+                      from={today}
+                      to={tomorrow}
+                    />
                     {b.floors.map((f) => (
                       <div key={f.id}>
                         <div className="floor-heading">
@@ -558,21 +574,32 @@ export default async function Workspace({
                                     <strong>{bed.label}</strong>
                                     <small>{bed.id}</small>
                                   </div>
-                                  <Badge
-                                    tone={
-                                      bed.blocked
-                                        ? "red"
-                                        : bed.reservations.length
-                                          ? ""
-                                          : "green"
-                                    }
-                                  >
-                                    {bed.blocked
-                                      ? "Blocked"
-                                      : bed.reservations.length
-                                        ? "Committed"
-                                        : "Uncommitted"}
-                                  </Badge>
+                                  {(() => {
+                                    const status = bedStatus(
+                                      bed,
+                                      today,
+                                      tomorrow,
+                                    );
+                                    const upcoming = bed.reservations.filter(
+                                      (r) => r.startAt >= tomorrow,
+                                    ).length;
+                                    return (
+                                      <Badge
+                                        tone={
+                                          status === "MAINTENANCE"
+                                            ? "red"
+                                            : status === "AVAILABLE"
+                                              ? "green"
+                                              : ""
+                                        }
+                                      >
+                                        {STATUS_LABEL[status]} today
+                                        {upcoming
+                                          ? ` · ${upcoming} upcoming`
+                                          : ""}
+                                      </Badge>
+                                    );
+                                  })()}
                                   <ActionForm
                                     action="bed.block"
                                     next={next}
