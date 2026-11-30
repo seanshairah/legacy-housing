@@ -133,6 +133,7 @@ export async function proposePayment(actor: Actor, input: unknown) {
       amount: z.string(),
       idempotencyKey: z.string().min(12).max(120),
       method: z.enum(["PAYNOW", "BANK", "CASH"]),
+      paynowChannel: z.enum(["WEB", "ECOCASH", "ONEMONEY"]).default("WEB"),
       proofDocumentId: z.string().optional(),
       bankReference: z.string().max(120).optional(),
     })

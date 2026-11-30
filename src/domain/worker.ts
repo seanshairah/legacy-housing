@@ -10,7 +10,7 @@ import { db, transaction } from "../lib/db";
 import { token, decrypt, hash } from "../lib/security";
 import { expireHolds, offerWaitlist } from "./inventory";
 import { scanDocument } from "./documents";
-import { reconcilePaynow } from "./paynow";
+import { reconcilePaynow, pollPendingPaynow } from "./paynow";
 import {
   type Channel,
   QuotaDeferred,
@@ -25,6 +25,7 @@ export async function workOnce() {
   await billCurrentMonth();
   await offerWaitlist();
   await scheduledReminders();
+  await pollPendingPaynow();
   for (const d of await db.document.findMany({
     where: { state: "QUARANTINED", nextScanAt: { lte: new Date() } },
     take: 10,

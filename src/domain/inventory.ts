@@ -172,6 +172,49 @@ export async function reserve(actor: Actor, input: unknown) {
     return { application, reservation };
   });
 }
+// While a student is paying through Paynow the hold must not lapse under them.
+// A live hold is extended once, by a bounded grace period, when payment starts;
+// an already-expired hold is never revived and repeated attempts gain nothing.
+export const paymentHoldGraceMs = () =>
+  Number(process.env.PAYNOW_HOLD_GRACE_MINUTES || 20) * 60000;
+export async function extendHoldForPayment(
+  userId: string,
+  propertyId: string,
+  paymentId: string,
+) {
+  return transaction(async (tx) => {
+    const now = new Date(),
+      until = new Date(now.getTime() + paymentHoldGraceMs());
+    const holds = await tx.reservation.findMany({
+      where: { userId, propertyId, state: "HOLD", expiresAt: { gt: now } },
+    });
+    let extended = 0;
+    for (const hold of holds) {
+      if (hold.expiresAt! >= until) continue;
+      if (
+        await tx.auditEvent.count({
+          where: { action: "hold.extended_for_payment", objectId: hold.id },
+        })
+      )
+        continue;
+      const changed = await tx.reservation.updateMany({
+        where: { id: hold.id, state: "HOLD", expiresAt: { gt: now } },
+        data: { expiresAt: until },
+      });
+      if (!changed.count) continue;
+      extended++;
+      await event(
+        tx,
+        "paynow",
+        propertyId,
+        "hold.extended_for_payment",
+        hold.id,
+        { paymentId, until: until.toISOString() },
+      );
+    }
+    return extended;
+  });
+}
 export async function expireHolds() {
   return transaction(async (tx) => {
     const expired = await tx.reservation.findMany({

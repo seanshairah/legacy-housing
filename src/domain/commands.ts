@@ -453,9 +453,19 @@ export async function command(
     case "charge":
       return issueCharge(actor, d);
     case "payment": {
-      const payment = await proposePayment(actor, d);
+      // The portal offers Paynow by web checkout or by an express prompt to an
+      // EcoCash or OneMoney wallet; all three settle through the same merchant.
+      const choice = String(d.method || "");
+      const express = /^PAYNOW_(ECOCASH|ONEMONEY)$/.exec(choice)?.[1];
+      const payment = await proposePayment(actor, {
+        ...d,
+        method: express ? "PAYNOW" : d.method,
+        paynowChannel: express || "WEB",
+      });
       if (payment.method === "PAYNOW")
-        return { redirect: await initiatePaynow(actor, payment.id) };
+        return {
+          redirect: await initiatePaynow(actor, payment.id, d.walletPhone),
+        };
       return payment;
     }
     case "proof.review":

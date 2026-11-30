@@ -19,6 +19,7 @@ import { requireUser } from "../../lib/current-user";
 import { db } from "../../lib/db";
 import { money, account } from "../../domain/finance";
 import { channelConfigured } from "../../domain/channels";
+import { checkReturnedPayment } from "../../domain/paynow";
 import {
   Brand,
   PageHead,
@@ -36,6 +37,7 @@ export default async function Portal({
   const u = await requireUser(),
     q = await searchParams;
   await activity(u.id, null, "portal.viewed", u.id);
+  if (q.payment) await checkReturnedPayment(u.id, q.payment);
   const [applications, documents, payments, tickets, notices, leases] =
     await Promise.all([
       db.application.findMany({
@@ -205,6 +207,27 @@ export default async function Portal({
               {q.success}
             </div>
           )}
+          {q.payment &&
+            (() => {
+              const returned = payments.find((p) => p.id === q.payment);
+              if (!returned) return null;
+              const text =
+                returned.status === "PAID"
+                  ? "Payment confirmed by Paynow. Your receipt is ready below."
+                  : ["FAILED", "CANCELLED"].includes(returned.status)
+                    ? "The payment was not completed, so nothing was charged. You can try again."
+                    : q.notice === "approve"
+                      ? "Check your phone and approve the payment with your wallet PIN. This page updates when Paynow confirms it."
+                      : "Waiting for Paynow to confirm the payment. This page updates automatically.";
+              return (
+                <div
+                  role="status"
+                  className={`notice${["FAILED", "CANCELLED"].includes(returned.status) ? " error" : ""}`}
+                >
+                  {text}
+                </div>
+              );
+            })()}
           {offers.map((offer) => (
             <section key={offer.id} className="notice">
               <h3>A space is available at {offer.property.name}</h3>
@@ -483,10 +506,27 @@ export default async function Portal({
                     Payment method
                     <select name="method">
                       <option value="BANK">Bank transfer · proof review</option>
+                      <option value="PAYNOW_ECOCASH">
+                        EcoCash · approve on your phone
+                      </option>
+                      <option value="PAYNOW_ONEMONEY">
+                        OneMoney · approve on your phone
+                      </option>
                       <option value="PAYNOW">
-                        Paynow · requires live configuration
+                        Paynow checkout · card, EcoCash or OneMoney
                       </option>
                     </select>
+                  </label>
+                  <label>
+                    Wallet number{" "}
+                    <span className="muted">(EcoCash or OneMoney)</span>
+                    <input
+                      name="walletPhone"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="077…"
+                      maxLength={16}
+                    />
                   </label>
                   <label>
                     Scanned proof
