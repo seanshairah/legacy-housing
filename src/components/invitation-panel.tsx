@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { roleLabel } from "../domain/roles";
 
 type Invitation = {
   id: string;
@@ -94,7 +95,7 @@ export function InvitationPanel({
           <select name="role">
             {roles.map((role) => (
               <option key={role} value={role}>
-                {role.replaceAll("_", " ")}
+                {roleLabel(role)}
               </option>
             ))}
           </select>
@@ -130,7 +131,7 @@ export function InvitationPanel({
       {invitations.map((invitation) => (
         <div key={invitation.id}>
           <p>
-            {invitation.email} · {invitation.role.replaceAll("_", " ")} ·{" "}
+            {invitation.email} · {roleLabel(invitation.role)} ·{" "}
             {invitation.acceptedAt
               ? "Accepted"
               : invitation.revokedAt

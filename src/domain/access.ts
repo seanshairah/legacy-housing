@@ -20,7 +20,9 @@ export const rolePermissions: Record<string, readonly string[]> = {
     "settings",
     "audit",
   ],
-  ADMISSIONS: ["admissions", "leases", "operations"],
+  // Accommodation Administration approves applications, allocations, leases
+  // and standard KYC documents. Medical declarations stay with MEDICAL_REVIEWER.
+  ADMISSIONS: ["admissions", "kyc", "leases", "operations"],
   FINANCE: ["finance", "finance.read"],
   PROPERTY_MANAGER: ["inventory", "operations", "reports", "leases"],
   CARETAKER: ["operations"],
@@ -32,6 +34,7 @@ export const rolePermissions: Record<string, readonly string[]> = {
   MEDICAL_REVIEWER: ["medical"],
   AUDITOR: ["finance.read", "reports", "audit"],
 };
+export { ROLE_LABELS, roleLabel } from "./roles";
 export async function permit(
   actor: Actor,
   propertyId: string,

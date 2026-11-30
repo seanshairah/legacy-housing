@@ -21,7 +21,9 @@ import {
 } from "lucide-react";
 import { db } from "../../../lib/db";
 import { lockedAccounts } from "../../../domain/identity";
+import { roleLabel } from "../../../domain/roles";
 import { FloorPlan } from "../../../components/floor-plan";
+import { BillingPanel } from "../../../components/billing-panel";
 import { bedStatus, STATUS_LABEL } from "../../../domain/occupancy";
 import { requireUser } from "../../../lib/current-user";
 import { rolePermissions } from "../../../domain/access";
@@ -221,7 +223,7 @@ export default async function Workspace({
             <strong>{u.name}</strong>
             <small>
               {u.memberships
-                .map((m) => m.role)
+                .map((m) => roleLabel(m.role))
                 .filter((v, i, a) => a.indexOf(v) === i)
                 .join(" · ")}
             </small>
@@ -1279,6 +1281,13 @@ export default async function Workspace({
                 propertyId={p}
                 roles={Object.keys(rolePermissions)}
               />
+              <BillingPanel
+                actor={u}
+                propertyId={p}
+                currency={selected.currency}
+                start={q.billingStart}
+                months={q.billingMonths}
+              />
               <RetentionPanel
                 actor={u}
                 propertyId={p}
@@ -1828,7 +1837,7 @@ async function Settings({
             {members.map((m) => (
               <tr key={m.id}>
                 <td>{m.user.name}</td>
-                <td>{m.role}</td>
+                <td>{roleLabel(m.role)}</td>
                 <td>
                   <ActionForm action="membership.revoke" next={next} id={m.id}>
                     <button className="text-button danger">Revoke grant</button>
