@@ -1,3 +1,4 @@
+import { contactsVerified } from "./contacts";
 import { leaseDisplayLines } from "../lib/lease-display";
 import { z } from "zod";
 import { db, transaction } from "../lib/db";
@@ -26,13 +27,7 @@ function source(lease: { documentSnapshot: string; documentHash: string }) {
 async function signer(actor: Actor) {
   if (actor.apiPropertyId) throw new Error("SESSION_REQUIRED");
   const u = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
-  if (
-    !u.active ||
-    !u.emailVerifiedAt ||
-    !u.phoneVerifiedAt ||
-    !u.mfaConfirmed ||
-    !u.mfaSecret
-  )
+  if (!u.active || !contactsVerified(u) || !u.mfaConfirmed || !u.mfaSecret)
     throw new Error("VERIFIED_CONTACTS_AND_AUTHENTICATOR_REQUIRED");
   return u;
 }

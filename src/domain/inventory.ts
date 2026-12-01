@@ -56,8 +56,6 @@ export async function reserve(actor: Actor, input: unknown) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${actor.id}, 0))`;
     const user = await tx.user.findUniqueOrThrow({ where: { id: actor.id } });
     if (!user.active) throw new Error("UNAUTHENTICATED");
-    if (!user.emailVerifiedAt || !user.phoneVerifiedAt)
-      throw new Error("VERIFY_EMAIL_AND_PHONE");
     if (data.idempotencyKey) {
       const previous = await tx.reservation.findUnique({
         where: { idempotencyKey: data.idempotencyKey },
@@ -132,7 +130,10 @@ export async function reserve(actor: Actor, input: unknown) {
       data: {
         userId: actor.id,
         propertyId: property.id,
-        history: { create: { actorId: actor.id, status: "SUBMITTED" } },
+        // A draft is private to the student until they submit it; staff queues
+        // only show submitted applications.
+        status: "DRAFT",
+        history: { create: { actorId: actor.id, status: "DRAFT" } },
       },
     });
     await tx.consent.create({
@@ -164,13 +165,31 @@ export async function reserve(actor: Actor, input: unknown) {
       tx,
       actor.id,
       property.id,
-      "application.submitted",
+      "application.started",
       application.id,
       {},
-      actor.id,
     );
     return { application, reservation };
   });
+}
+// A bed stays held while staff review a submitted application and while a
+// confirmed student pays the deposit, so a slow review never costs them the bed.
+export const REVIEW_HOLD_HOURS = 72;
+export async function holdThroughReview(
+  tx: Tx,
+  applicationId: string,
+  hours = REVIEW_HOLD_HOURS,
+) {
+  const until = new Date(Date.now() + hours * 3600000);
+  await tx.reservation.updateMany({
+    where: {
+      applicationId,
+      state: "HOLD",
+      expiresAt: { gt: new Date(), lt: until },
+    },
+    data: { expiresAt: until },
+  });
+  return until;
 }
 // While a student is paying through Paynow the hold must not lapse under them.
 // A live hold is extended once, by a bounded grace period, when payment starts;
@@ -261,8 +280,7 @@ export async function joinWaitlist(actor: Actor, input: unknown) {
   datesSchema.parse(data);
   return transaction(async (tx) => {
     const user = await tx.user.findUniqueOrThrow({ where: { id: actor.id } });
-    if (!user.emailVerifiedAt || !user.phoneVerifiedAt)
-      throw new Error("VERIFY_EMAIL_AND_PHONE");
+    if (!user.active) throw new Error("UNAUTHENTICATED");
     const p = await tx.property.findUniqueOrThrow({
       where: { id: data.propertyId },
     });
@@ -314,6 +332,9 @@ export async function reviewApplication(
         (r) => r.state === "HOLD" && r.expiresAt! > new Date(),
       );
       if (!hold) throw new Error("HOLD_EXPIRED_RESELECT_BED");
+      const holdUntil = await holdThroughReview(tx, id);
+      const depositDue =
+        hold.expiresAt! > holdUntil ? hold.expiresAt! : holdUntil;
       // Reservation remains bounded until deposit is confirmed. Approval alone never allocates a bed.
       const property = await tx.property.findUniqueOrThrow({
         where: { id: a.propertyId },
@@ -328,7 +349,7 @@ export async function reviewApplication(
             description: "Reservation deposit",
             amountMinor: property.depositMinor,
             currency: property.currency,
-            dueAt: hold.expiresAt!,
+            dueAt: depositDue,
           },
         });
       if (property.depositMinor === 0n) {
@@ -360,6 +381,76 @@ export async function reviewApplication(
       { reason },
       a.userId,
     );
+  });
+}
+export const REQUIRED_DOCUMENTS = (residentType: string) => [
+  "IDENTITY",
+  ...(residentType === "STUDENT" ? ["REGISTRATION"] : []),
+  "RESIDENCE",
+];
+// The student's own "I'm done" step. Until it runs, the application is a draft
+// that staff never see. It needs everything staff must check before they can
+// confirm: an emergency contact, the required documents (scanned clean) and a
+// live bed hold.
+export async function submitApplication(actor: Actor, applicationId: string) {
+  return transaction(async (tx) => {
+    const a = await tx.application.findUniqueOrThrow({
+      where: { id: z.string().min(1).parse(applicationId) },
+      include: { documents: true, reservations: true, user: true },
+    });
+    if (a.userId !== actor.id) throw new Error("FORBIDDEN");
+    if (a.status !== "DRAFT") throw new Error("APPLICATION_ALREADY_SUBMITTED");
+    if (!a.user.emergencyName || !a.user.emergencyPhone)
+      throw new Error("EMERGENCY_CONTACT_REQUIRED");
+    const missing = REQUIRED_DOCUMENTS(a.user.residentType).filter((kind) => {
+      const latest = a.documents
+        .filter((d) => d.kind === kind)
+        .sort((x, y) => y.version - x.version)[0];
+      return !latest || !["CLEAN", "APPROVED"].includes(latest.state);
+    });
+    if (missing.length) throw new Error("DOCUMENTS_REQUIRED");
+    if (
+      !a.reservations.some(
+        (r) => r.state === "HOLD" && r.expiresAt! > new Date(),
+      )
+    )
+      throw new Error("HOLD_EXPIRED_RESELECT_BED");
+    await holdThroughReview(tx, a.id);
+    const submitted = await tx.application.update({
+      where: { id: a.id },
+      data: {
+        status: "SUBMITTED",
+        history: { create: { actorId: actor.id, status: "SUBMITTED" } },
+      },
+    });
+    await event(
+      tx,
+      actor.id,
+      a.propertyId,
+      "application.submitted",
+      a.id,
+      {},
+      actor.id,
+    );
+    // Tell the admissions desk there is something to review.
+    const desk = await tx.membership.findMany({
+      where: {
+        propertyId: a.propertyId,
+        role: "ADMISSIONS",
+        user: { active: true },
+      },
+      distinct: ["userId"],
+      select: { userId: true },
+    });
+    for (const m of desk)
+      await tx.notification.create({
+        data: {
+          userId: m.userId,
+          title: `New application: ${a.user.name}`,
+          body: `${a.user.name} submitted an application and documents for review. Open Admissions to check and confirm it. Reference ${a.id}.`,
+        },
+      });
+    return submitted;
   });
 }
 export async function reselectBed(
@@ -628,7 +719,7 @@ export async function acceptWaitlist(
       data: {
         userId: actor.id,
         propertyId: entry.propertyId,
-        status: "SUBMITTED",
+        status: "DRAFT",
         history: { create: { actorId: actor.id, status: "WAITLIST_ACCEPTED" } },
       },
     });

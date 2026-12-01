@@ -14,6 +14,7 @@ import {
   joinWaitlist,
   reviewApplication,
   reselectBed,
+  submitApplication,
 } from "./inventory";
 import {
   issueCharge,
@@ -353,6 +354,8 @@ export async function command(
       });
     case "reselect":
       return reselectBed(actor, id(), text(d.bedId));
+    case "application.submit":
+      return submitApplication(actor, id());
     case "application.withdraw":
       return transaction(async (tx) => {
         const a = await tx.application.findUniqueOrThrow({

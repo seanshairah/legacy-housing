@@ -21,6 +21,22 @@ import {
   session,
 } from "../../../domain/identity";
 import { transaction } from "../../../lib/db";
+// Only in-app pages a student can land on; anything else falls back.
+function safeNext(next: unknown, fallback: string) {
+  if (
+    typeof next !== "string" ||
+    !next.startsWith("/") ||
+    next.startsWith("//") ||
+    next.includes("\\") ||
+    next.length > 1000
+  )
+    return fallback;
+  const target = new URL(next, "https://navigation.invalid");
+  return target.origin === "https://navigation.invalid" &&
+    /^\/(rooms|onboarding|portal)$/.test(target.pathname)
+    ? target.pathname + target.search
+    : fallback;
+}
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
@@ -32,19 +48,31 @@ export async function POST(request: Request) {
     let result: unknown = { ok: true };
     if (d.action === "register") {
       await register(d);
-      result = {
-        ok: true,
-        message:
-          "Account created. Verify your email and mobile using the codes sent by the configured providers.",
-      };
+      // Students apply straight away: no codes at sign-up. They are signed in
+      // now and verify their contact details after their application is confirmed.
+      const raw = await login(
+        z.string().parse(d.email),
+        z.string().max(128).parse(d.password),
+      );
+      const response = NextResponse.json(
+        { ok: true, redirect: safeNext(d.next, "/rooms") },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+      response.cookies.set("legacy_session", raw, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        path: "/",
+        maxAge: 43200,
+      });
+      return response;
     } else if (d.action === "login") {
       const raw = await login(
         z.string().parse(d.email),
         z.string().max(128).parse(d.password),
         d.code,
       );
-      // Only known in-app destinations; anything else falls back to the portal.
-      const redirect = d.next === "/onboarding" ? "/onboarding" : "/portal";
+      const redirect = safeNext(d.next, "/portal");
       const response = NextResponse.json(
         { ok: true, redirect },
         { headers: { "Cache-Control": "no-store" } },
