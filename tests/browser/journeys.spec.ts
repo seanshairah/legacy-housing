@@ -84,7 +84,7 @@ test("public catalogue, accessibility list, resident reservation and ticket pers
   const f = await browserFixture();
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: /More than a room/ }),
+    page.getByRole("heading", { name: /Space to live/, level: 1 }),
   ).toBeVisible();
   await authenticate(page, f);
   await page.goto(`/rooms?property=${f.property.id}`);

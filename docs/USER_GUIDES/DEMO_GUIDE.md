@@ -4,6 +4,8 @@ For demonstrating the platform to the Mining Industry Pension Fund. All people, 
 
 ## 1. Prepare the demo
 
+Copy the variables from [ENVIRONMENT.md](../operations/ENVIRONMENT.md) into `.env`. To use an external database such as Neon, start the stack with `docker compose -f compose.yaml -f compose.external-db.yaml up -d --build scanner web worker`.
+
 The platform runs as four services: the **web app**, the **worker** (sends messages, expires holds, bills rent, checks Paynow), the **ClamAV scanner** (every upload is scanned) and an encrypted **file store** on disk. `compose.yaml` runs all of them on one Docker host. Vercel on its own can host only the web app: it has no long-running worker, no scanner and no persistent disk, so uploads, document downloads and messages would not work there without further changes.
 
 On the demo host, with `DATABASE_URL` pointing at an **empty** demonstration database:
