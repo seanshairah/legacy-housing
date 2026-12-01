@@ -106,4 +106,4 @@ volumes:
   backups: null
 secrets:
   platform-ca:
-    file: ${NODE_EXTRA_CA_CERTS:-/etc/ssl/certs/ca-certificates.crt}
+    file: ${NODE_EXTRA_CA_CERTS:-./infra/no-extra-ca.pem}
