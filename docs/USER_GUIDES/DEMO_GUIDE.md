@@ -4,6 +4,8 @@ For demonstrating the platform to the Mining Industry Pension Fund. All people, 
 
 ## 1. Prepare the demo
 
+Copy the variables from [ENVIRONMENT.md](../operations/ENVIRONMENT.md) into `.env`. To use an external database such as Neon, start the stack with `docker compose -f compose.yaml -f compose.external-db.yaml up -d --build scanner web worker`.
+
 The platform runs as four services: the **web app**, the **worker** (sends messages, expires holds, bills rent, checks Paynow), the **ClamAV scanner** (every upload is scanned) and an encrypted **file store** on disk. `compose.yaml` runs all of them on one Docker host. Vercel on its own can host only the web app: it has no long-running worker, no scanner and no persistent disk, so uploads, document downloads and messages would not work there without further changes.
 
 On the demo host, with `DATABASE_URL` pointing at an **empty** demonstration database:
@@ -55,6 +57,13 @@ All addresses end in `@demo.legacy.invalid`.
 | `medical`                      | Dr Memory Banda · Medical reviewer            | Medical declarations only                                            |
 | `auditor`                      | Kudakwashe Moyo · Auditor (read only)         | Overview, finance (read), reports, audit                             |
 
+### Showing the complaint flow
+
+1. Sign in as `resident-01` (or any resident), open **Support**, and log a complaint.
+2. Sign in as `accommodation` and as `property`: each has an alert titled "Student complaint", and the request is under **Service requests → Complaints**.
+3. Reply and set a status from either account. The student sees the response on their own request.
+4. Sign in as `finance`: there is no Service requests section and no alert, because complaints are not Finance's work.
+
 ## 3. Every page and how it works
 
 ### Public pages (no sign-in)
@@ -65,6 +74,10 @@ All addresses end in `@demo.legacy.invalid`.
 | `/rooms` Find your room     | Pick property, move-in and move-out dates and a category. The floor plan shows every room on every floor as available, held, reserved, occupied or under maintenance **for those dates**. Room cards show the price for the exact stay (prorated by calendar day) and let a signed-in, verified student read the tenancy conditions, accept them and reserve one bed. If nothing suits, join the waiting list                                                                     |
 | `/auth` Sign in and account | One page with tabs: **Sign in** (password, then an authenticator or SMS code where set up), **Register** (name, mobile, student or private tenant, institution), **Verify** (six-digit codes from email and SMS; both are needed before booking), **Recover** (reset code by email or SMS), **MFA** (set up an authenticator app and get recovery codes), **Lost authenticator**, **Recovery codes**, and **Accept invitation** (for staff). Ten wrong passwords lock the account |
 | `/privacy` Privacy          | What is collected, why, how documents and medical declarations are protected, and the launch status                                                                                                                                                                                                                                                                                                                                                                               |
+
+### Onboarding: `/onboarding`
+
+A new student lands here after registering, verifying and signing in, and the portal's "Finish setting up" card returns here until every step is done. Six steps, each showing its real state: account created; verify email and mobile (six-digit codes, resend); emergency contact; choose and reserve a bed (opens the floor plan); upload documents (ID or passport, CUT registration letter for students, proof of residence, plus optional sponsor letter or medical declaration with consent, each showing scanning, waiting for review, approved, or the reason it was rejected); then review, deposit and lease, with buttons to pay or sign. Try it by registering a new account, or sign in as `browsing` to start from step 4.
 
 ### Resident portal: `/portal`
 

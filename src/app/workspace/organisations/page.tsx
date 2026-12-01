@@ -7,6 +7,7 @@ import {
   permitOrganisation,
 } from "../../../domain/organisations";
 import { ActionForm, Brand, Empty, PageHead } from "../../../components/ui";
+import { LayoutDashboard, Building2, House } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 const next = "/workspace/organisations";
@@ -66,18 +67,29 @@ export default async function OrganisationsPage({
     { policyReference?: string; noticeVersion?: string } | undefined;
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <Brand />
-        <div className="sidebar-label">ORGANISATIONS</div>
-        <nav>
-          <Link href="/portal">Resident portal</Link>
-          <Link href="/workspace/overview">Property workspace</Link>
+      <aside className="sidebar dark">
+        <Brand sub="Administration" />
+        <div className="sidebar-label">Organisations</div>
+        <nav aria-label="Administration">
+          <Link href="/workspace/overview">
+            <LayoutDashboard size={18} />
+            Property workspace
+          </Link>
           <Link href={next} className="active">
+            <Building2 size={18} />
             Organisation settings
           </Link>
+          <Link href="/portal">
+            <House size={18} />
+            Resident portal
+          </Link>
         </nav>
-        <div className="sidebar-bottom">
-          <strong>{user.name}</strong>
+        <div className="sidebar-bottom" style={{ marginTop: "auto" }}>
+          <div className="avatar">{user.name[0]}</div>
+          <div>
+            <strong>{user.name}</strong>
+            <small>Organisation administration</small>
+          </div>
         </div>
       </aside>
       <div className="app-main">
@@ -86,12 +98,11 @@ export default async function OrganisationsPage({
         </header>
         <main id="main" className="workspace-content">
           <PageHead
-            eyebrow="INDEPENDENT WORKSPACES"
-            title="Every organisation, clearly scoped."
+            title="Organisations"
             description="Manage organisation settings and individual property access. Platform operators provision workspaces; access to resident records requires explicit property permissions."
           />
           {q.error && (
-            <p role="alert" className="notice">
+            <p role="alert" className="notice error">
               {q.error}
             </p>
           )}

@@ -13,7 +13,7 @@ import {
 import { db } from "../../lib/db";
 import {
   PublicNav,
-  PageHead,
+  PublicFooter,
   Badge,
   ActionForm,
   Empty,
@@ -86,15 +86,20 @@ export default async function Rooms({
       : [];
   return (
     <>
-      <PublicNav />
+      <PublicNav current="/rooms" />
       <LiveRefresh />
-      <main id="main" className="catalogue section">
-        <PageHead
-          eyebrow="A PLACE FOR YOUR NEXT CHAPTER"
-          title="Find your kind of space."
-          description="Explore floors and rooms, compare options, and reserve an individual bed for your stay."
-        />
-        <form className="filter-bar" method="get">
+      <main id="main" className="catalogue">
+        <div className="page-hero">
+          <span className="pill-label">Applications open</span>
+          <h1>
+            Find your <span className="accent-serif">kind of space.</span>
+          </h1>
+          <p>
+            Pick your dates, explore every floor and reserve a single bed. In
+            shared rooms each bed is booked and billed on its own.
+          </p>
+        </div>
+        <form className="filter-bar" method="get" id="apply">
           <label>
             Property
             <select name="property" defaultValue={selected?.id}>
@@ -127,8 +132,15 @@ export default async function Rooms({
             Room category
             <select name="category" defaultValue={q.category || ""}>
               <option value="">All rooms</option>
-              {["SINGLE", "SHARED", "PREMIUM", "ACCESSIBLE"].map((c) => (
-                <option key={c}>{c}</option>
+              {[
+                ["SINGLE", "Single"],
+                ["SHARED", "Shared"],
+                ["PREMIUM", "Premium"],
+                ["ACCESSIBLE", "Accessible"],
+              ].map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
               ))}
             </select>
           </label>
@@ -321,7 +333,7 @@ export default async function Rooms({
                                                 " and the displayed tenancy conditions"}
                                             </span>
                                           </label>
-                                          <button className="text-button">
+                                          <button className="button small-button">
                                             Reserve <ArrowUpRight size={14} />
                                           </button>
                                         </ActionForm>
@@ -377,6 +389,7 @@ export default async function Rooms({
           />
         )}
       </main>
+      <PublicFooter />
     </>
   );
 }

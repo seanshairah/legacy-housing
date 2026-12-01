@@ -1,0 +1,19 @@
+# Run the stack against an external PostgreSQL (for example Neon) instead of
+# the bundled local database:
+#   docker compose -f compose.yaml -f compose.external-db.yaml up -d web worker scanner
+# DATABASE_URL comes from .env. With Neon, use the direct (non "-pooler") host:
+# the web container runs `prisma migrate deploy` on start, which needs a
+# session-level connection.
+services:
+  web:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env to the external database}
+    depends_on: !override
+      scanner:
+        condition: service_healthy
+  worker:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env to the external database}
+  backup:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env to the external database}

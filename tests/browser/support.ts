@@ -4,7 +4,7 @@ import {
   type Page,
   expect,
 } from "@playwright/test";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { db } from "../../src/lib/db";
 import {
@@ -75,7 +75,7 @@ export async function fullFixture(organisationId = "mipf") {
       data: {
         name: `Synthetic ${role}`,
         email: `${role.toLowerCase()}-${run}@example.invalid`,
-        phone: `+2637${Date.now().toString().slice(-7)}${String(Object.keys(people).length).padStart(2, "0")}`,
+        phone: `+263${randomInt(0, 1_000_000_000).toString().padStart(9, "0")}${String(Object.keys(people).length).padStart(2, "0")}`,
         passwordHash: digest,
         emailVerifiedAt: new Date(),
         phoneVerifiedAt: new Date(),

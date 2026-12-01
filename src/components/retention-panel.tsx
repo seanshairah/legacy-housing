@@ -293,7 +293,7 @@ export async function RetentionPanel({
           )}
         </div>
       ))}
-      <div className="pagination" aria-label="Retention approval history pages">
+      <nav className="pagination" aria-label="Retention approval history pages">
         {historyPage > 1 && (
           <Link href={`${next}&retentionPage=${historyPage - 1}#retention`}>
             ← Previous approval history
@@ -304,7 +304,7 @@ export async function RetentionPanel({
             Next approval history →
           </Link>
         )}
-      </div>
+      </nav>
     </section>
   );
 }

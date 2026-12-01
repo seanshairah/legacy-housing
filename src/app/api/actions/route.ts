@@ -18,7 +18,7 @@ function destination(next: unknown) {
   const target = new URL(next, "https://navigation.invalid");
   if (
     target.origin !== "https://navigation.invalid" ||
-    !/^\/(portal|workspace(?:\/\w+)?|rooms)?$/.test(target.pathname)
+    !/^\/(portal|onboarding|workspace(?:\/\w+)?|rooms)?$/.test(target.pathname)
   )
     return "/portal";
   const allowed = new Set([

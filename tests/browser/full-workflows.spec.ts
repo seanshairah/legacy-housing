@@ -511,7 +511,14 @@ test("F03 identity delivery, verification, recovery, MFA, cookies, sessions and 
     .getByRole("button", { name: /Sign in/ })
     .last()
     .click();
-  await expect(page).toHaveURL(/\/portal/);
+  // A new registration continues into guided onboarding after sign-in.
+  await expect(page).toHaveURL(/\/onboarding/);
+  await expect(
+    page.getByRole("heading", { name: "Verify your email and mobile" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Add your emergency contact" }),
+  ).toBeVisible();
   const cookies = await context.cookies();
   const session = cookies.find((c) => c.name === "legacy_session")!;
   expect(session.httpOnly).toBe(true);
@@ -1329,4 +1336,80 @@ test("F09 hostile uploads, resubmission, file/invoice/statement ID substitution,
     )
     .toBe("DELIVERED");
   for (const c of [resident, other, kyc, admin, finance]) await c.close();
+});
+test("F12 a student complaint is logged, alerts the Accommodation Administrator and Property Manager, and stays out of Finance and Audit", async ({
+  browser,
+}) => {
+  const f = await fullFixture();
+  await db.application.create({
+    data: {
+      propertyId: f.property.id,
+      userId: f.people.RESIDENT.id,
+      status: "ACTIVE",
+    },
+  });
+  const resident = await actorContext(browser, f, "RESIDENT");
+  const subject = `Noise on the corridor ${f.run.slice(0, 8)}`;
+  const ticket = await api(resident, "ticket", {
+    propertyId: f.property.id,
+    type: "COMPLAINT",
+    category: "Noise",
+    priority: "HIGH",
+    subject,
+    body: "Synthetic complaint: late-night noise outside the room.",
+  });
+  expect(ticket.ok ?? true).toBeTruthy();
+  const staff = {
+    admissions: await actorContext(browser, f, "ADMISSIONS"),
+    manager: await actorContext(browser, f, "PROPERTY_MANAGER"),
+    finance: await actorContext(browser, f, "FINANCE"),
+  };
+  // Alerts: the two owning roles are told; the rest are not.
+  for (const role of ["ADMISSIONS", "PROPERTY_MANAGER"])
+    expect(
+      await db.notification.count({
+        where: {
+          userId: f.people[role].id,
+          title: { startsWith: "Student complaint" },
+        },
+      }),
+      role,
+    ).toBe(1);
+  for (const role of ["FINANCE", "AUDITOR"])
+    expect(
+      await db.notification.count({ where: { userId: f.people[role].id } }),
+      role,
+    ).toBe(0);
+  // Both owners find it under Service requests → Complaints.
+  for (const key of ["admissions", "manager"] as const) {
+    const page = await staff[key].newPage();
+    await page.goto(
+      `/workspace/operations?property=${f.property.id}&type=COMPLAINT`,
+    );
+    await expect(page.getByText(subject)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Complaints · 1$/ }),
+    ).toBeVisible();
+    await page.close();
+  }
+  // Finance has no access to the section at all.
+  const fin = await staff.finance.newPage();
+  await fin.goto(`/workspace/operations?property=${f.property.id}`);
+  await expect(fin.getByText(subject)).toHaveCount(0);
+  await fin.close();
+  // Staff can answer; the student sees the reply on their own ticket.
+  const row = await db.ticket.findFirstOrThrow({
+    where: { propertyId: f.property.id, subject },
+  });
+  await api(staff.admissions, "ticket.update", {
+    id: row.id,
+    status: "IN_PROGRESS",
+    body: "Synthetic reply: we have spoken to the neighbours.",
+    assignedTo: f.people.PROPERTY_MANAGER.id,
+  });
+  expect(
+    (await db.ticket.findUniqueOrThrow({ where: { id: row.id } }))
+      .firstResponseAt,
+  ).not.toBeNull();
+  for (const c of [resident, ...Object.values(staff)]) await c.close();
 });

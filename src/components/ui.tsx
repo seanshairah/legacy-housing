@@ -7,7 +7,6 @@ import {
   Wallet,
   ClipboardCheck,
   Settings,
-  KeyRound,
   House,
   Wrench,
   FileText,
@@ -16,18 +15,21 @@ import {
   BarChart3,
 } from "lucide-react";
 import type { ReactNode } from "react";
-export function Brand({ displayName }: { displayName?: string } = {}) {
+export function Brand({
+  displayName,
+  sub = "Student accommodation",
+  href = "/",
+}: { displayName?: string; sub?: string; href?: string } = {}) {
   return (
-    <Link href="/" className="brand">
+    <Link href={href} className="brand">
       <span className="brand-mark">
-        <Building2 size={23} />
+        <Building2 size={17} />
       </span>
       <span>
-        {displayName || (
-          <>
-            LEGACY<span className="brand-sub">H E I G H T S</span>
-          </>
-        )}
+        {displayName || "Legacy Heights"}
+        <span className="brand-sub" aria-hidden>
+          {sub}
+        </span>
       </span>
     </Link>
   );
@@ -53,20 +55,27 @@ export function Empty({ title, body }: { title: string; body: string }) {
 export function PageHead({
   eyebrow,
   title,
+  accent,
   description,
   action,
+  greeting = false,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
-  description: string;
+  accent?: string;
+  description?: string;
   action?: ReactNode;
+  greeting?: boolean;
 }) {
   return (
     <div className="page-head">
       <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1>{title}</h1>
-        <p className="muted">{description}</p>
+        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
+        <h1 className={greeting ? "greeting" : undefined}>
+          {title}
+          {accent && <span className="accent-serif"> {accent}</span>}
+        </h1>
+        {description && <p className="muted">{description}</p>}
       </div>
       {action}
     </div>
@@ -155,18 +164,46 @@ export const navItems = [
   },
   { key: "settings", label: "Settings", icon: Settings, cap: "settings" },
 ];
-export function PublicNav() {
+export function PublicNav({ current }: { current?: string } = {}) {
+  const links = [
+    ["/", "Home"],
+    ["/rooms", "Rooms"],
+    ["/rooms#apply", "Apply"],
+    ["/privacy", "Policies"],
+  ];
   return (
     <header className="public-nav">
       <Brand />
-      <nav>
-        <Link href="/rooms">Find your room</Link>
-        <Link href="/#experience">The experience</Link>
-        <Link href="/#contact">Get in touch</Link>
+      <nav aria-label="Main">
+        {links.map(([href, label]) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={current === href ? "page" : undefined}
+          >
+            {label}
+          </Link>
+        ))}
       </nav>
-      <Link className="button small-button" href="/auth">
-        Resident portal <KeyRound size={15} />
+      <Link className="text-link" href="/auth">
+        Student portal
+      </Link>
+      <Link className="button small-button" href="/rooms">
+        Find a room <ArrowUpRight size={15} />
       </Link>
     </header>
+  );
+}
+export function PublicFooter() {
+  return (
+    <footer className="public-footer">
+      <span>Legacy Heights Student Accommodation · Chinhoyi, Zimbabwe</span>
+      <nav aria-label="Footer">
+        <Link href="/rooms">Floor plans</Link>
+        <Link href="/auth">Student portal</Link>
+        <Link href="/privacy">Privacy</Link>
+        <Link href="/auth">Staff sign-in</Link>
+      </nav>
+    </footer>
   );
 }

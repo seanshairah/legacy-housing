@@ -1,26 +1,31 @@
-import { PublicNav } from "../../components/ui";
+import { Brand } from "../../components/ui";
 import { AuthForm } from "../../components/auth-form";
+export const metadata = { title: "Sign in" };
 export default function Auth() {
   return (
-    <>
-      <PublicNav />
-      <main id="main" className="auth-layout">
-        <div className="auth-aside">
-          <div className="eyebrow">LIVE WELL. GROW HERE.</div>
+    <main id="main" className="auth-layout">
+      <div className="auth-aside">
+        {/* Client courtyard photograph */}
+        <img
+          className="auth-photo"
+          src="/images/courtyard.png"
+          alt="The Legacy Heights courtyard"
+        />
+        <Brand sub="Student accommodation" />
+        <div>
           <h2>
-            Good things
-            <br />
-            start with a<br />
-            <em>place to belong.</em>
+            Your room, your rent,{" "}
+            <span className="accent-serif">your lease.</span>
           </h2>
           <p>
-            Applications, payments, agreements, and support — all together, all
-            yours.
+            Applications, payments, agreements and repairs — all in one place,
+            from your phone or laptop.
           </p>
-          <div className="abstract-door" />
         </div>
+      </div>
+      <div className="auth-main">
         <AuthForm />
-      </main>
-    </>
+      </div>
+    </main>
   );
 }

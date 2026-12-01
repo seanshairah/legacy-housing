@@ -26,8 +26,10 @@
     "demo:codes": "node --env-file=.env --import tsx scripts/demo-data.ts codes"
   },
   "dependencies": {
+    "@fontsource/instrument-serif": "5.3.0",
     "@pdf-lib/fontkit": "^1.1.1",
     "@prisma/client": "6.19.3",
+    "geist": "1.4.2",
     "lucide-react": "^0.577.0",
     "next": "16.4.6",
     "otpauth": "^9.4.1",
