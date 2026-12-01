@@ -4,8 +4,8 @@ const modes: Record<string, { tab: string; title: string; submit: string }> = {
   login: { tab: "Sign in", title: "Welcome home.", submit: "Sign in" },
   register: {
     tab: "Register",
-    title: "Make room for more.",
-    submit: "Create account",
+    title: "Start your application.",
+    submit: "Create account and continue",
   },
   verify: {
     tab: "Verify",
@@ -75,15 +75,18 @@ function plainError(code: string) {
       : code)
   );
 }
-export function AuthForm() {
-  const [mode, setMode] = useState("login"),
+export function AuthForm({
+  initialMode = "login",
+  next,
+}: {
+  initialMode?: "login" | "register";
+  next?: string;
+}) {
+  const [mode, setMode] = useState<string>(initialMode),
     [message, setMessage] = useState(""),
     [secret, setSecret] = useState(""),
     [recoveryCodes, setRecoveryCodes] = useState<string[]>([]),
-    [busy, setBusy] = useState(false),
-    // A new registration continues into verification and then onboarding.
-    [email, setEmail] = useState(""),
-    [continueTo, setContinueTo] = useState("");
+    [busy, setBusy] = useState(false);
   return (
     <div className="auth-panel">
       <div className="eyebrow">Legacy Heights · Student portal</div>
@@ -161,7 +164,10 @@ export function AuthForm() {
               body: JSON.stringify({
                 ...data,
                 action: mode === "enroll" && secret ? "confirm" : mode,
-                ...(mode === "login" && continueTo ? { next: continueTo } : {}),
+                // Where to land afterwards, e.g. back on the bed the student chose.
+                ...(["login", "register"].includes(mode) && next
+                  ? { next }
+                  : {}),
               }),
             });
             const result = await response.json();
@@ -176,23 +182,6 @@ export function AuthForm() {
               setSecret("");
               setMode("login");
               setMessage(result.message);
-            } else if (mode === "register" && result.ok) {
-              setEmail(String(data.email || ""));
-              setContinueTo("/onboarding");
-              setMode("verify");
-              setMessage(
-                "Account created. Next, enter the six-digit codes we sent to your email and mobile.",
-              );
-            } else if (
-              mode === "verify" &&
-              result.ok &&
-              continueTo &&
-              /Email and mobile verified/.test(result.message || "")
-            ) {
-              setMode("login");
-              setMessage(
-                `${result.message} Sign in to continue setting up your account.`,
-              );
             } else
               setMessage(
                 (result.error && plainError(result.error)) ||
@@ -213,6 +202,7 @@ export function AuthForm() {
         />
         {mode === "register" && (
           <>
+            <input type="hidden" name="residentType" value="STUDENT" />
             <label>
               Full name
               <input name="name" required maxLength={120} autoComplete="name" />
@@ -222,20 +212,23 @@ export function AuthForm() {
               <input
                 name="phone"
                 required
-                placeholder="+263…"
+                placeholder="+263 77 123 4567"
+                pattern="\+[1-9][0-9]{7,14}"
+                title="Start with + and your country code, for example +263771234567"
+                inputMode="tel"
                 autoComplete="tel"
               />
             </label>
             <label>
-              Resident type
-              <select name="residentType">
-                <option value="PRIVATE">Private tenant</option>
-                <option value="STUDENT">Student</option>
-              </select>
-            </label>
-            <label>
-              Institution <span className="muted">(students only)</span>
-              <input name="institution" />
+              University or college
+              <input
+                name="institution"
+                required
+                minLength={2}
+                maxLength={120}
+                placeholder="Chinhoyi University of Technology"
+                autoComplete="organization"
+              />
             </label>
           </>
         )}
@@ -250,14 +243,7 @@ export function AuthForm() {
         )}
         <label>
           Email address
-          <input
-            key={email}
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
-            defaultValue={email}
-          />
+          <input name="email" type="email" required autoComplete="email" />
         </label>
         {!["forgot", "verify"].includes(mode) && (
           <label>

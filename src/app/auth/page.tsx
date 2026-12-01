@@ -1,7 +1,12 @@
 import { Brand } from "../../components/ui";
 import { AuthForm } from "../../components/auth-form";
 export const metadata = { title: "Sign in" };
-export default function Auth() {
+export default async function Auth({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const q = await searchParams;
   return (
     <main id="main" className="auth-layout">
       <div className="auth-aside">
@@ -24,7 +29,10 @@ export default function Auth() {
         </div>
       </div>
       <div className="auth-main">
-        <AuthForm />
+        <AuthForm
+          initialMode={q.mode === "register" ? "register" : "login"}
+          next={q.next}
+        />
       </div>
     </main>
   );

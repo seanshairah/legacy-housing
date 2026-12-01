@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { friendlyError } from "../lib/friendly-error";
 // Six single-digit boxes with auto-advance and paste support, posting to the
 // same /api/auth "verify" endpoint as the sign-in page.
 function CodeBoxes({
@@ -61,16 +62,25 @@ export function VerifyContacts({
   emailVerified,
   phoneVerified,
   phone,
+  smsAvailable,
 }: {
   email: string;
   emailVerified: boolean;
   phoneVerified: boolean;
   phone: string;
+  smsAvailable: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [round, setRound] = useState(0);
+  // Codes are only sent when the student asks for them.
+  const [sent, setSent] = useState(false);
+  const cards = [
+    ["Email", email, emailVerified],
+    ...(smsAvailable ? [["Mobile", phone, phoneVerified]] : []),
+  ] as [string, string, boolean][];
+  const allDone = emailVerified && (!smsAvailable || phoneVerified);
   async function post(body: Record<string, string>) {
     setBusy(true);
     setMessage("");
@@ -81,11 +91,8 @@ export function VerifyContacts({
         body: JSON.stringify(body),
       });
       const j = await r.json();
-      setMessage(
-        j.ok
-          ? j.message
-          : (j.error || "REQUEST_FAILED").replaceAll("_", " ").toLowerCase(),
-      );
+      setMessage(j.ok ? j.message : friendlyError(j.error || "REQUEST_FAILED"));
+      if (j.ok && body.action === "resend") setSent(true);
       if (j.ok && body.action === "verify") router.refresh();
       if (!j.ok) setRound((n) => n + 1);
     } catch {
@@ -96,24 +103,20 @@ export function VerifyContacts({
   }
   return (
     <div className="verify-grid">
-      {[
-        ["Email", email, emailVerified],
-        ["Mobile", phone, phoneVerified],
-      ].map(([kind, address, done]) => (
-        <div
-          key={kind as string}
-          className={`verify-card${done ? " done" : ""}`}
-        >
+      {cards.map(([kind, address, done]) => (
+        <div key={kind} className={`verify-card${done ? " done" : ""}`}>
           <div className="panel-head">
             <strong>
               {kind === "Email" ? "Email address" : "Mobile number"}
             </strong>
-            <span className={`badge ${done ? "green" : "amber"}`}>
-              {done ? "Verified" : "Code sent"}
+            <span
+              className={`badge ${done ? "green" : sent ? "blue" : "amber"}`}
+            >
+              {done ? "Verified" : sent ? "Code sent" : "Not verified"}
             </span>
           </div>
-          <p className="small muted">{address as string}</p>
-          {!done && (
+          <p className="small muted">{address}</p>
+          {!done && sent && (
             <CodeBoxes
               key={`${kind}-${round}`}
               label={`${kind === "Email" ? "Email" : "SMS"} code`}
@@ -125,19 +128,29 @@ export function VerifyContacts({
           )}
         </div>
       ))}
+      {!smsAvailable && (
+        <p className="small muted">
+          Your mobile number does not need a code for now. Your email is all we
+          need.
+        </p>
+      )}
       {message && (
         <p role="status" className="notice">
           {message}
         </p>
       )}
-      {!(emailVerified && phoneVerified) && (
+      {!allDone && (
         <button
           type="button"
-          className="text-button"
+          className={sent ? "text-button" : "button"}
           disabled={busy}
           onClick={() => post({ action: "resend", email })}
         >
-          Didn’t get a code? Send new codes
+          {sent
+            ? "Didn’t get a code? Send a new one"
+            : smsAvailable
+              ? "Send me my codes"
+              : "Email me a code"}
         </button>
       )}
     </div>

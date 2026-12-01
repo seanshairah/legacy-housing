@@ -5,6 +5,8 @@ import { LiveRefresh } from "../../components/live-refresh";
 import { ElectronicSigningForm } from "../../components/e-sign-form";
 import { activity } from "../../lib/activity";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { AwaitingPortal } from "../../components/awaiting-portal";
 import {
   ArrowUpRight,
   BedDouble,
@@ -26,6 +28,8 @@ import { requireUser } from "../../lib/current-user";
 import { db } from "../../lib/db";
 import { money, account } from "../../domain/finance";
 import { channelConfigured } from "../../domain/channels";
+import { contactsVerified, smsAvailable } from "../../domain/contacts";
+import { VerifyContacts } from "../../components/verify-contacts";
 import { checkReturnedPayment } from "../../domain/paynow";
 import {
   Brand,
@@ -128,6 +132,52 @@ export default async function Portal({
   const reservation = active?.reservations.find((r) =>
     ["ACTIVE", "CONFIRMED", "HOLD"].includes(r.state),
   );
+  const isStaff =
+    !!u.memberships.length ||
+    !!u.organisationMemberships.length ||
+    !!u.platformGrant;
+  // A brand-new student has nothing to manage yet: show them the rooms.
+  if (!active && !applications.length && !leases.length && !isStaff)
+    redirect("/rooms");
+  if (active?.status === "DRAFT") redirect("/onboarding");
+  // Between submitting and being confirmed the student sees a short, focused
+  // page. The full portal opens once the application is confirmed.
+  if (
+    active &&
+    ["SUBMITTED", "DOCUMENTS_PENDING", "IN_REVIEW"].includes(active.status)
+  ) {
+    const held = reservation;
+    return (
+      <AwaitingPortal
+        user={u}
+        error={q.error}
+        application={{
+          id: active.id,
+          status: active.status,
+          message: active.message,
+          propertyId: active.propertyId,
+          submittedAt: active.createdAt,
+        }}
+        bed={
+          held
+            ? {
+                name: `Room ${held.bed.room.name} · ${held.bed.label}`,
+                holdEnds:
+                  held.state === "HOLD" && held.expiresAt
+                    ? held.expiresAt
+                    : undefined,
+                from: held.startAt,
+                to: held.endAt,
+              }
+            : undefined
+        }
+        documents={[
+          ...documents.filter((d) => d.applicationId === active.id),
+        ].sort((a, b) => b.version - a.version)}
+        notices={notices.slice(0, 5)}
+      />
+    );
+  }
   const initials = u.name
     .split(/\s+/)
     .map((w) => w[0])
@@ -228,31 +278,20 @@ export default async function Portal({
                 href: "#support",
                 secondary: ["#account", "View statement"],
               };
-  // Until every onboarding step is done, the next action is the setup guide.
-  const requiredKinds = [
-    "IDENTITY",
-    "RESIDENCE",
-    ...(u.residentType === "STUDENT" ? ["REGISTRATION"] : []),
-  ];
-  const setupLeft = [
-    !(u.emailVerifiedAt && u.phoneVerifiedAt) && "verify your email and mobile",
-    !(u.emergencyName && u.emergencyPhone) && "add an emergency contact",
-    !reservation && "reserve a bed",
-    !!active &&
-      requiredKinds.some(
-        (k) =>
-          !documents.some((d) => d.kind === k && d.applicationId === active.id),
-      ) &&
-      "upload your documents",
-  ].filter(Boolean) as string[];
-  if (setupLeft.length && stage <= 1) {
-    next.chip = "Getting started";
-    next.step = `${5 - setupLeft.length - (active ? 0 : 1)} of 6 steps done`;
-    next.title = "Finish setting up your account.";
-    next.body = `Still to do: ${setupLeft.join(", ")}.`;
-    next.cta = "Continue setup";
-    next.href = "/onboarding";
-    next.secondary = undefined;
+  // A confirmed student first verifies their contact details: the email is
+  // needed to sign the lease and to receive receipts.
+  const contactsOk = contactsVerified(u);
+  const needsVerify = !!active && stage >= 2 && !contactsOk;
+  if (needsVerify) {
+    next.chip = "You’re confirmed";
+    next.step = "Next: verify";
+    next.title = "Welcome in. Verify your email to continue.";
+    next.body =
+      "It takes a minute. You need it to sign your lease and to receive receipts.";
+    next.cta = "Verify now";
+    next.href = "#verify";
+    next.secondary =
+      stage === 2 ? ["#account", "Pay your deposit"] : next.secondary;
   }
   return (
     <div className="app-shell">
@@ -508,6 +547,21 @@ export default async function Portal({
               icon={<Wrench size={18} />}
             />
           </div>
+          {needsVerify && (
+            <section id="verify" className="panel">
+              <div className="panel-head">
+                <h2>Verify your contact details</h2>
+                <Badge tone="amber">Needed</Badge>
+              </div>
+              <VerifyContacts
+                email={u.email}
+                phone={u.phone}
+                emailVerified={!!u.emailVerifiedAt}
+                phoneVerified={!!u.phoneVerifiedAt}
+                smsAvailable={smsAvailable()}
+              />
+            </section>
+          )}
           <div className="dashboard-grid">
             <section id="application" className="panel">
               <div className="panel-head">
