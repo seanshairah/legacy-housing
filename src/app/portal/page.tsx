@@ -14,7 +14,14 @@ import {
   LogOut,
   ShieldCheck,
   Bell,
+  House,
+  ClipboardList,
+  LifeBuoy,
+  CalendarDays,
+  Timer,
+  Building2,
 } from "lucide-react";
+import { HoldTimer } from "../../components/hold-timer";
 import { requireUser } from "../../lib/current-user";
 import { db } from "../../lib/db";
 import { money, account } from "../../domain/finance";
@@ -121,19 +128,136 @@ export default async function Portal({
   const reservation = active?.reservations.find((r) =>
     ["ACTIVE", "CONFIRMED", "HOLD"].includes(r.state),
   );
+  const initials = u.name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  const openTickets = tickets.filter(
+    (t) => !["CLOSED", "RESOLVED"].includes(t.status),
+  ).length;
+  const unread = notices.filter((n) => !n.readAt).length;
+  // Where the student is in the four steps, from the application's real status.
+  const stage = !active
+    ? 0
+    : ["SUBMITTED", "DOCUMENTS_PENDING", "IN_REVIEW"].includes(active.status)
+      ? 1
+      : active.status === "DEPOSIT_PENDING"
+        ? 2
+        : active.status === "LEASE_SIGNING_PENDING"
+          ? 3
+          : ["READY_FOR_MOVE_IN"].includes(active.status)
+            ? 3
+            : active.status === "ACTIVE"
+              ? 4
+              : 0;
+  const currency = active?.property.currency || "USD";
+  const outstanding = totals?.outstanding ?? 0n;
+  const bedName = reservation
+    ? `Room ${reservation.bed.room.name} · ${reservation.bed.label}`
+    : "";
+  const holdEnds =
+    reservation?.state === "HOLD" && reservation.expiresAt
+      ? reservation.expiresAt.toISOString()
+      : undefined;
+  const next: {
+    chip: string;
+    step: string;
+    title: string;
+    body: string;
+    cta: string;
+    href: string;
+    secondary?: [string, string];
+    hold?: string;
+  } = !active
+    ? {
+        chip: "Applications open",
+        step: "Step 1 of 4",
+        title: "Find your bed for the semester.",
+        body: "Pick a room on the live floor plan and reserve a single bed. Verify your email and mobile first.",
+        cta: "See available rooms",
+        href: "/rooms",
+      }
+    : stage === 1
+      ? {
+          chip: "Documents",
+          step: "Step 2 of 4",
+          title: `Upload your documents to keep ${bedName || "your bed"}.`,
+          body: "We need your ID or passport, proof of residence and, for students, your registration letter.",
+          cta: "Upload documents",
+          href: "#documents",
+          hold: holdEnds,
+        }
+      : stage === 2
+        ? {
+            chip: "Deposit",
+            step: "Step 3 of 4",
+            title: `Pay your ${money(outstanding, currency)} deposit to keep ${bedName || "your bed"}.`,
+            body: "If it isn’t paid before the hold ends, the bed is released.",
+            cta: "Pay now",
+            href: "#account",
+            secondary: ["#account", "Upload a bank proof"],
+            hold: holdEnds,
+          }
+        : stage === 3
+          ? {
+              chip: "Lease",
+              step: "Step 4 of 4",
+              title: "Read and sign your lease.",
+              body: "Sign online with your authenticator, or upload a signed paper copy.",
+              cta: "Open my lease",
+              href: "#documents",
+            }
+          : outstanding > 0n
+            ? {
+                chip: "Balance due",
+                step: bedName || "Resident",
+                title: `You have ${money(outstanding, currency)} to pay.`,
+                body: "Pay by EcoCash, OneMoney, card or bank transfer. Receipts appear here straight away.",
+                cta: "Pay now",
+                href: "#account",
+                secondary: ["#support", "Report an issue"],
+              }
+            : {
+                chip: "All set",
+                step: bedName || "Resident",
+                title: "You’re all set. Welcome home.",
+                body: "Rent, repairs and notices live here. Tell us if anything in your room needs attention.",
+                cta: "Report an issue",
+                href: "#support",
+                secondary: ["#account", "View statement"],
+              };
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <Brand />
-        <div className="sidebar-label">YOUR RESIDENT SPACE</div>
-        <nav>
+        <Brand sub="Student portal" />
+        <div className="person-card">
+          <span className="avatar online">{initials}</span>
+          <span>
+            <strong>{u.name}</strong>
+            <small>
+              {u.residentType === "STUDENT"
+                ? u.institution || "Student"
+                : "Private resident"}
+            </small>
+          </span>
+        </div>
+        <nav aria-label="Student portal">
           <Link className="active" href="/portal">
-            <BedDouble size={18} />
-            My home
+            <House size={18} />
+            Home
           </Link>
+          <a href="#application">
+            <ClipboardList size={18} />
+            My application
+          </a>
           <a href="#account">
             <Wallet size={18} />
-            My account
+            Payments
+            {totals && totals.outstanding > 0n && (
+              <span className="nav-count">1</span>
+            )}
           </a>
           <a href="#documents">
             <FileText size={18} />
@@ -141,7 +265,15 @@ export default async function Portal({
           </a>
           <a href="#support">
             <Wrench size={18} />
-            Help & support
+            Requests & feedback
+            {openTickets > 0 && (
+              <span className="nav-count">{openTickets}</span>
+            )}
+          </a>
+          <a href="#notices">
+            <Bell size={18} />
+            Notices
+            {unread > 0 && <span className="nav-count">{unread}</span>}
           </a>
           <a href="#profile">
             <ShieldCheck size={18} />
@@ -156,11 +288,19 @@ export default async function Portal({
           {(!!u.memberships.length ||
             !!u.organisationMemberships.length ||
             !!u.platformGrant) && (
-            <Link href="/workspace/organisations">Organisation settings</Link>
+            <Link href="/workspace/organisations">
+              <Building2 size={18} />
+              Organisation settings
+            </Link>
           )}
         </nav>
+        <div className="sidebar-help">
+          <LifeBuoy size={18} />
+          <strong>Something not right in your room?</strong>
+          <a href="#support">Report an issue</a>
+        </div>
         <div className="sidebar-bottom">
-          <div className="avatar">{u.name[0]}</div>
+          <div className="avatar">{initials}</div>
           <div>
             <strong>{u.name}</strong>
             <small>
@@ -178,25 +318,63 @@ export default async function Portal({
       <div className="app-main">
         <header className="app-topbar">
           <span>
-            My residency <span className="muted">/ Overview</span>
+            <CalendarDays size={16} />
+            {new Date().toLocaleDateString("en-ZA", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              timeZone: "Africa/Harare",
+            })}
           </span>
           <div>
-            <Badge tone="green">Resident portal</Badge>
-            <Bell size={18} />
+            <Link className="button secondary small-button" href="/rooms">
+              Explore rooms <ArrowUpRight size={15} />
+            </Link>
+            <a
+              href="#notices"
+              className={`icon-button${unread ? " has-dot" : ""}`}
+              aria-label={`Notices${unread ? `, ${unread} unread` : ""}`}
+            >
+              <Bell size={17} />
+            </a>
           </div>
         </header>
         <LiveRefresh />
         <main id="main" className="workspace-content">
-          <PageHead
-            eyebrow="MAKE YOURSELF AT HOME"
-            title={`Hello, ${u.name.split(" ")[0]}.`}
-            description="Your home, your plans, and your next steps — together in one place."
-            action={
-              <Link className="button" href="/rooms">
-                Explore rooms <ArrowUpRight size={18} />
-              </Link>
-            }
-          />
+          <section className="portal-hero">
+            <PageHead
+              greeting
+              title={`Hello, ${u.name.split(" ")[0]}.`}
+              accent="Here’s what’s next."
+            />
+            <div className="next-card">
+              <div className="next-meta">
+                {next.hold ? (
+                  <span className="hold-chip">
+                    <Timer size={14} />
+                    Bed held · <HoldTimer expiresAt={next.hold} />
+                  </span>
+                ) : (
+                  <span className="hold-chip">{next.chip}</span>
+                )}
+                <span>{next.step}</span>
+              </div>
+              <div>
+                <p className="next-title">{next.title}</p>
+                <p className="next-body">{next.body}</p>
+              </div>
+              <div className="actions">
+                <a className="button" href={next.href}>
+                  {next.cta} <ArrowUpRight size={15} />
+                </a>
+                {next.secondary && (
+                  <a className="button secondary" href={next.secondary[0]}>
+                    {next.secondary[1]}
+                  </a>
+                )}
+              </div>
+            </div>
+          </section>
           {q.error && (
             <div role="alert" className="notice error">
               {q.error.replaceAll("_", " ").toLowerCase()}
@@ -305,7 +483,7 @@ export default async function Portal({
             />
           </div>
           <div className="dashboard-grid">
-            <section className="panel">
+            <section id="application" className="panel">
               <div className="panel-head">
                 <h2>Your next chapter</h2>
                 <Badge>
@@ -338,8 +516,13 @@ export default async function Portal({
                         "Review, sign, and submit your agreement. Staff confirm your move-in.",
                       ],
                     ].map(([title, body], i) => (
-                      <li key={title}>
-                        <span>{i + 1}</span>
+                      <li
+                        key={title}
+                        className={
+                          i < stage ? "done" : i === stage ? "current" : ""
+                        }
+                      >
+                        <span>{i < stage ? "✓" : i + 1}</span>
                         <div>
                           <strong>{title}</strong>
                           <p>{body}</p>
@@ -391,7 +574,7 @@ export default async function Portal({
                 </>
               )}
             </section>
-            <section className="panel">
+            <section id="notices" className="panel">
               <div className="panel-head">
                 <h2>Updates for you</h2>
                 <Bell size={18} />

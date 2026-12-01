@@ -130,7 +130,7 @@ test("staff authenticator, scoped workspaces, CSRF rejection and no cross-proper
   await authenticate(page, f);
   await page.goto("/workspace/overview");
   await expect(
-    page.getByRole("heading", { name: "A clearer view of home." }),
+    page.getByRole("heading", { name: "Dashboard", level: 1 }),
   ).toBeVisible();
   for (const section of [
     "admissions",

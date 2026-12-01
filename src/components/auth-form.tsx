@@ -46,29 +46,46 @@ export function AuthForm() {
     [busy, setBusy] = useState(false);
   return (
     <div className="auth-panel">
-      <div className="eyebrow">YOUR LEGACY STARTS HERE</div>
+      <div className="eyebrow">Legacy Heights · Student portal</div>
       <h1>{modes[mode].title}</h1>
       <p className="muted">
         One account for your application, home, and everything in between.
       </p>
-      <div className="tabs">
-        {Object.entries(modes).map(([value, details]) => (
-          <button
-            type="button"
-            key={value}
-            className={value === mode ? "active" : ""}
-            disabled={busy}
-            onClick={() => {
-              setMode(value);
-              setMessage("");
-              setSecret("");
-              setRecoveryCodes([]);
-            }}
-          >
-            {details.tab}
-          </button>
-        ))}
-      </div>
+      {[
+        ["tabs", ["login", "register"]],
+        [
+          "chips",
+          Object.keys(modes).filter((m) => !["login", "register"].includes(m)),
+        ],
+      ].map(([kind, keys]) => (
+        <div
+          key={kind as string}
+          className={kind as string}
+          role="group"
+          aria-label={kind === "tabs" ? "Account" : "More options"}
+        >
+          {kind === "chips" && (
+            <span className="chips-label">More options</span>
+          )}
+          {(keys as string[]).map((value) => (
+            <button
+              type="button"
+              key={value}
+              className={value === mode ? "active" : ""}
+              aria-pressed={value === mode}
+              disabled={busy}
+              onClick={() => {
+                setMode(value);
+                setMessage("");
+                setSecret("");
+                setRecoveryCodes([]);
+              }}
+            >
+              {modes[value].tab}
+            </button>
+          ))}
+        </div>
+      ))}
       {mode === "mfa-recover" && (
         <p className="notice">
           Use your password and one saved recovery code. This ends every session

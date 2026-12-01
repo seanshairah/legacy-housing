@@ -15,9 +15,9 @@ import {
   ArrowUpRight,
   Bell,
   Search,
-  ShieldCheck,
   ChevronDown,
   Building2,
+  House,
 } from "lucide-react";
 import { db } from "../../../lib/db";
 import { lockedAccounts } from "../../../domain/identity";
@@ -92,7 +92,7 @@ export default async function Workspace({
     : 0;
   const theme =
     colour && 1.05 / (luminance + 0.05) >= 4.5
-      ? ({ "--green": colour } as CSSProperties)
+      ? ({ "--brand-green": colour, "--accent": colour } as CSSProperties)
       : undefined;
   const p = selected.id,
     next = `/workspace/${section}`,
@@ -143,23 +143,28 @@ export default async function Workspace({
           include: { user: true },
         })
       : [];
-  const title =
-    (
-      {
-        overview: "A clearer view of home.",
-        admissions: "Every application. A next step.",
-        inventory: "Spaces, thoughtfully managed.",
-        kyc: "Confidence in every document.",
-        medical: "Sensitive evidence. Narrow access.",
-        finance: "A clear account of everything.",
-        leases: "From agreement to arrival.",
-        operations: "Care that follows through.",
-        integrations: "Connected, on your terms.",
-        reports: "The details behind the picture.",
-        security: "Trust, with a paper trail.",
-        settings: "Make the platform yours.",
-      } as Record<string, string>
-    )[section] || "Workspace";
+  const [title, subtitle] = (
+    {
+      overview: ["Dashboard", "Occupancy, money and service at a glance."],
+      admissions: ["Applications", "Every application and its next step."],
+      inventory: ["Rooms & pricing", "Floors, rooms, beds and dated rates."],
+      kyc: ["Document review", "Scanned uploads waiting for a decision."],
+      medical: [
+        "Sensitive reviews",
+        "Medical declarations. Restricted access.",
+      ],
+      finance: ["Finance", "Invoices, payments, proofs and debtors."],
+      leases: ["Leases & occupancy", "Agreements, check-ins and renewals."],
+      operations: ["Service desk", "Requests, complaints and compliments."],
+      integrations: ["Integrations", "Connections and data exchange."],
+      reports: ["Reports", "Occupancy, revenue, leases and service."],
+      security: [
+        "Security & audit",
+        "Alerts, locked accounts and the audit record.",
+      ],
+      settings: ["Settings", "Property, staff, retention and billing."],
+    } as Record<string, [string, string]>
+  )[section] || ["Workspace", ""];
   const [beds, active, applicationsCount, openTickets] = await Promise.all([
     db.bed.count({
       where: { room: { floor: { building: { propertyId: p } } } },
@@ -177,15 +182,9 @@ export default async function Workspace({
   ]);
   return (
     <div className="app-shell" style={theme}>
-      <aside className="sidebar">
-        <Brand displayName={brandName} />
-        <Link
-          className="button secondary small-button"
-          href="/workspace/organisations"
-        >
-          Organisation settings
-        </Link>
-        <div className="sidebar-label">PROPERTY WORKSPACE</div>
+      <aside className="sidebar dark">
+        <Brand displayName={brandName} sub="Administration" />
+        <div className="sidebar-label">Property</div>
         <div className="property-switch">
           <Building2 size={18} />
           <span>{selected.name}</span>
@@ -208,15 +207,15 @@ export default async function Workspace({
               )}
             </Link>
           ))}
+          <Link href="/workspace/organisations">
+            <Building2 size={18} />
+            Organisation settings
+          </Link>
+          <Link href="/portal">
+            <House size={18} />
+            Resident portal
+          </Link>
         </nav>
-        <div className="sidebar-help">
-          <ShieldCheck size={22} />
-          <strong>A workspace built on trust.</strong>
-          <p>
-            Permissions, evidence, and activity stay connected to each property.
-          </p>
-          <Link href="/portal">Open resident portal ↗</Link>
-        </div>
         <div className="sidebar-bottom">
           <div className="avatar">{u.name[0]}</div>
           <div>
@@ -233,27 +232,31 @@ export default async function Workspace({
       <div className="app-main">
         <header className="app-topbar">
           <span>
-            Workspace{" "}
-            <span className="muted">/ {item?.label || "Overview"}</span>
+            {selected.name} <span className="muted">/ {title}</span>
           </span>
           <div>
             <span className="topbar-date">
               {new Date().toLocaleDateString("en-ZA", {
+                weekday: "long",
                 day: "numeric",
                 month: "long",
-                year: "numeric",
                 timeZone: "Africa/Harare",
               })}
             </span>
-            <Bell size={18} />
+            <Link
+              href={`/workspace/security?property=${p}`}
+              className="icon-button"
+              aria-label="Security alerts and activity"
+            >
+              <Bell size={17} />
+            </Link>
             <div className="avatar small-avatar">{u.name[0]}</div>
           </div>
         </header>
         <main id="main" className="workspace-content">
           <PageHead
-            eyebrow="LEGACY HEIGHTS / OPERATIONS"
             title={title}
-            description={`${selected.name} · ${section === "overview" ? "Your property, people, and priorities at a glance." : "Real records, scoped to your property and permissions."}`}
+            description={subtitle}
             action={
               <Link href="/rooms" className="button secondary">
                 View catalogue <ArrowUpRight size={17} />
@@ -402,7 +405,7 @@ export default async function Workspace({
                   <Badge>Auditable actions</Badge>
                 </div>
                 {hasPropertyCapability("audit") ? (
-                  <AuditRows propertyId={p} />
+                  <AuditRows propertyId={p} hideViews />
                 ) : (
                   <p className="muted">
                     Detailed activity is available to authorized administrators
@@ -1328,9 +1331,20 @@ export default async function Workspace({
     </div>
   );
 }
-async function AuditRows({ propertyId }: { propertyId: string }) {
+async function AuditRows({
+  propertyId,
+  hideViews = false,
+}: {
+  propertyId: string;
+  hideViews?: boolean;
+}) {
   const rows = await db.auditEvent.findMany({
-    where: { propertyId },
+    where: {
+      propertyId,
+      ...(hideViews
+        ? { action: { notIn: ["workspace.viewed", "portal.viewed"] } }
+        : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: 30,
   });
