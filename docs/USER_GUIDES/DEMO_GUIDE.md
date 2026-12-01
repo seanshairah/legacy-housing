@@ -68,6 +68,10 @@ All addresses end in `@demo.legacy.invalid`.
 | `/auth` Sign in and account | One page with tabs: **Sign in** (password, then an authenticator or SMS code where set up), **Register** (name, mobile, student or private tenant, institution), **Verify** (six-digit codes from email and SMS; both are needed before booking), **Recover** (reset code by email or SMS), **MFA** (set up an authenticator app and get recovery codes), **Lost authenticator**, **Recovery codes**, and **Accept invitation** (for staff). Ten wrong passwords lock the account |
 | `/privacy` Privacy          | What is collected, why, how documents and medical declarations are protected, and the launch status                                                                                                                                                                                                                                                                                                                                                                               |
 
+### Onboarding: `/onboarding`
+
+A new student lands here after registering, verifying and signing in, and the portal's "Finish setting up" card returns here until every step is done. Six steps, each showing its real state: account created; verify email and mobile (six-digit codes, resend); emergency contact; choose and reserve a bed (opens the floor plan); upload documents (ID or passport, CUT registration letter for students, proof of residence, plus optional sponsor letter or medical declaration with consent, each showing scanning, waiting for review, approved, or the reason it was rejected); then review, deposit and lease, with buttons to pay or sign. Try it by registering a new account, or sign in as `browsing` to start from step 4.
+
 ### Resident portal: `/portal`
 
 A student's single page, refreshed automatically.

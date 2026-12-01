@@ -228,6 +228,32 @@ export default async function Portal({
                 href: "#support",
                 secondary: ["#account", "View statement"],
               };
+  // Until every onboarding step is done, the next action is the setup guide.
+  const requiredKinds = [
+    "IDENTITY",
+    "RESIDENCE",
+    ...(u.residentType === "STUDENT" ? ["REGISTRATION"] : []),
+  ];
+  const setupLeft = [
+    !(u.emailVerifiedAt && u.phoneVerifiedAt) && "verify your email and mobile",
+    !(u.emergencyName && u.emergencyPhone) && "add an emergency contact",
+    !reservation && "reserve a bed",
+    !!active &&
+      requiredKinds.some(
+        (k) =>
+          !documents.some((d) => d.kind === k && d.applicationId === active.id),
+      ) &&
+      "upload your documents",
+  ].filter(Boolean) as string[];
+  if (setupLeft.length && stage <= 1) {
+    next.chip = "Getting started";
+    next.step = `${5 - setupLeft.length - (active ? 0 : 1)} of 6 steps done`;
+    next.title = "Finish setting up your account.";
+    next.body = `Still to do: ${setupLeft.join(", ")}.`;
+    next.cta = "Continue setup";
+    next.href = "/onboarding";
+    next.secondary = undefined;
+  }
   return (
     <div className="app-shell">
       <aside className="sidebar">

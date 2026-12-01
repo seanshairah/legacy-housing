@@ -511,7 +511,14 @@ test("F03 identity delivery, verification, recovery, MFA, cookies, sessions and 
     .getByRole("button", { name: /Sign in/ })
     .last()
     .click();
-  await expect(page).toHaveURL(/\/portal/);
+  // A new registration continues into guided onboarding after sign-in.
+  await expect(page).toHaveURL(/\/onboarding/);
+  await expect(
+    page.getByRole("heading", { name: "Verify your email and mobile" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Add your emergency contact" }),
+  ).toBeVisible();
   const cookies = await context.cookies();
   const session = cookies.find((c) => c.name === "legacy_session")!;
   expect(session.httpOnly).toBe(true);

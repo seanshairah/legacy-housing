@@ -43,7 +43,10 @@ export function AuthForm() {
     [message, setMessage] = useState(""),
     [secret, setSecret] = useState(""),
     [recoveryCodes, setRecoveryCodes] = useState<string[]>([]),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    // A new registration continues into verification and then onboarding.
+    [email, setEmail] = useState(""),
+    [continueTo, setContinueTo] = useState("");
   return (
     <div className="auth-panel">
       <div className="eyebrow">Legacy Heights · Student portal</div>
@@ -121,6 +124,7 @@ export function AuthForm() {
               body: JSON.stringify({
                 ...data,
                 action: mode === "enroll" && secret ? "confirm" : mode,
+                ...(mode === "login" && continueTo ? { next: continueTo } : {}),
               }),
             });
             const result = await response.json();
@@ -135,6 +139,23 @@ export function AuthForm() {
               setSecret("");
               setMode("login");
               setMessage(result.message);
+            } else if (mode === "register" && result.ok) {
+              setEmail(String(data.email || ""));
+              setContinueTo("/onboarding");
+              setMode("verify");
+              setMessage(
+                "Account created. Next, enter the six-digit codes we sent to your email and mobile.",
+              );
+            } else if (
+              mode === "verify" &&
+              result.ok &&
+              continueTo &&
+              /Email and mobile verified/.test(result.message || "")
+            ) {
+              setMode("login");
+              setMessage(
+                `${result.message} Sign in to continue setting up your account.`,
+              );
             } else
               setMessage(result.error || result.message || "Request complete.");
           } catch {
@@ -188,7 +209,14 @@ export function AuthForm() {
         )}
         <label>
           Email address
-          <input name="email" type="email" required autoComplete="email" />
+          <input
+            key={email}
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            defaultValue={email}
+          />
         </label>
         {!["forgot", "verify"].includes(mode) && (
           <label>

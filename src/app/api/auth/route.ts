@@ -43,8 +43,10 @@ export async function POST(request: Request) {
         z.string().max(128).parse(d.password),
         d.code,
       );
+      // Only known in-app destinations; anything else falls back to the portal.
+      const redirect = d.next === "/onboarding" ? "/onboarding" : "/portal";
       const response = NextResponse.json(
-        { ok: true, redirect: "/portal" },
+        { ok: true, redirect },
         { headers: { "Cache-Control": "no-store" } },
       );
       response.cookies.set("legacy_session", raw, {
