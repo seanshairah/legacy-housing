@@ -57,6 +57,13 @@ All addresses end in `@demo.legacy.invalid`.
 | `medical`                      | Dr Memory Banda · Medical reviewer            | Medical declarations only                                            |
 | `auditor`                      | Kudakwashe Moyo · Auditor (read only)         | Overview, finance (read), reports, audit                             |
 
+### Showing the complaint flow
+
+1. Sign in as `resident-01` (or any resident), open **Support**, and log a complaint.
+2. Sign in as `accommodation` and as `property`: each has an alert titled "Student complaint", and the request is under **Service requests → Complaints**.
+3. Reply and set a status from either account. The student sees the response on their own request.
+4. Sign in as `finance`: there is no Service requests section and no alert, because complaints are not Finance's work.
+
 ## 3. Every page and how it works
 
 ### Public pages (no sign-in)
