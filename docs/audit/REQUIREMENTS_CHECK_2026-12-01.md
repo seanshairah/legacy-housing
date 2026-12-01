@@ -26,6 +26,16 @@ priority, offers and expiry (F05). Occupancy tests: `occupancy.test.ts`,
 
 ## C. Online lease application: built
 
+**Updated flow (December 2026).** A student browses rooms without an account,
+signs up with no verification codes, reserves a bed (a private draft), completes
+four steps (bed, emergency contact, documents, submit) and then waits on an
+"Awaiting confirmation" page. Staff only see an application once it is submitted.
+The bed is held through review (72 hours), and again on approval for the deposit.
+Once confirmed, the student verifies their email, pays the deposit and signs the
+lease. A mobile code is required only when an SMS provider is configured.
+Tests: `tests/application-submit.test.ts`, `tests/verification-codes.test.ts`,
+browser journeys F01, F03 and A01.
+
 Application form, tenancy conditions and terms acceptance, status tracking.
 Onboarding now walks a new student through contact verification, emergency
 contact, documents, application and payment (`/onboarding`, F03).

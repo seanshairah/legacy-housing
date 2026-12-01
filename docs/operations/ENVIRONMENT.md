@@ -78,6 +78,10 @@ HOSTING_MONTHLY_MINOR="10000"     # US cents per month
 
 Only for one-off commands, not the `.env` file: `DEMO_DATA=true` and `DEMO_DATABASE_CONFIRM=<database name>` for `npm run demo:data`; `BACKUP_DOCKER_CONTAINER` for running backups through a database container.
 
+## Building behind a corporate proxy
+
+The image build needs no extra certificates by default (it uses `infra/no-extra-ca.pem`, an empty file, so it works on Mac, Windows and Linux). Only if a proxy re-signs HTTPS traffic, run the build with `NODE_EXTRA_CA_CERTS=/path/to/the/proxy-ca.pem` set in the shell.
+
 ## Running with an external database (Neon)
 
 ```sh

@@ -5,7 +5,7 @@ import { db } from "../src/lib/db";
 import { reserve, expireHolds } from "../src/domain/inventory";
 process.env.DATA_KEY ||= randomBytes(32).toString("hex");
 
-it("concurrent repeats of one booking return one application, hold, consent and durable submission event", async () => {
+it("concurrent repeats of one booking return one draft application, hold, consent and durable start event", async () => {
   const f = await fullFixture(),
     input = {
       bedId: f.room.beds[0].id,
@@ -29,9 +29,22 @@ it("concurrent repeats of one booking return one application, hold, consent and 
   ).toBe(1);
   expect(
     await db.auditEvent.count({
-      where: { actorId: f.people.RESIDENT.id, action: "application.submitted" },
+      where: { actorId: f.people.RESIDENT.id, action: "application.started" },
     }),
   ).toBe(1);
+  // Reserving only starts a draft; nothing is "submitted" until the student says so.
+  expect(
+    await db.auditEvent.count({
+      where: { actorId: f.people.RESIDENT.id, action: "application.submitted" },
+    }),
+  ).toBe(0);
+  expect(
+    (
+      await db.application.findFirstOrThrow({
+        where: { userId: f.people.RESIDENT.id },
+      })
+    ).status,
+  ).toBe("DRAFT");
   await expect(
     reserve(f.people.RESIDENT, { ...input, bedId: f.room.beds[1].id }),
   ).rejects.toThrow("IDEMPOTENCY_CONFLICT");

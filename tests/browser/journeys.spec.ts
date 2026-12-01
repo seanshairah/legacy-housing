@@ -91,14 +91,21 @@ test("public catalogue, accessibility list, resident reservation and ticket pers
   await expect(page.getByRole("heading", { name: "Room B101" })).toBeVisible();
   const first = page.locator(".bed-list .action-form").first();
   await first.getByRole("checkbox").check();
-  await first.getByRole("button", { name: "Reserve" }).click();
-  await expect(page).toHaveURL(/\/portal\?success=/);
-  await expect(page.getByText("Temporary hold ends")).toBeVisible();
+  await first.getByRole("button", { name: /Reserve this bed/ }).click();
+  // Reserving starts a draft application and opens the application steps.
+  await expect(page).toHaveURL(/\/onboarding\?success=/);
+  await expect(page.getByText(/Held for you/)).toBeVisible();
   await expect
     .poll(() =>
       db.reservation.count({ where: { userId: f.user.id, state: "HOLD" } }),
     )
     .toBe(1);
+  // Requests are for residents: confirm the application as staff would.
+  await db.application.updateMany({
+    where: { userId: f.user.id },
+    data: { status: "ACTIVE" },
+  });
+  await page.goto("/portal");
   const form = page
     .locator("form")
     .filter({ has: page.locator('input[value="ticket"]') });
@@ -181,7 +188,7 @@ test("mobile layout, keyboard access and anonymous private endpoints", async ({
   const privateRequest = await page.request.get("/api/documents/nonexistent");
   expect(privateRequest.status()).toBe(401);
 });
-test("registration creates hashed contact challenges; verification is one-use", async ({
+test("registration creates no challenges and signs the student in; verification is one-use", async ({
   page,
 }) => {
   const key = randomUUID();
@@ -196,14 +203,19 @@ test("registration creates hashed contact challenges; verification is one-use", 
       email: `new-${key}@example.invalid`,
       phone: `+999${Date.now().toString().slice(-10)}`,
       password: "New secure password 90!",
-      residentType: "PRIVATE",
+      institution: "Synthetic University",
     },
   });
   expect(response.status()).toBe(200);
+  // Signed in at once, with no codes to enter.
+  expect((await response.json()).redirect).toBe("/rooms");
+  expect(
+    (await page.context().cookies()).some((c) => c.name === "legacy_session"),
+  ).toBe(true);
   const user = await db.user.findUniqueOrThrow({
     where: { email: `new-${key}@example.invalid` },
   });
-  expect(await db.challenge.count({ where: { userId: user.id } })).toBe(2);
+  expect(await db.challenge.count({ where: { userId: user.id } })).toBe(0);
   const raw = token();
   await db.challenge.create({
     data: {

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -195,22 +194,12 @@ const GLOWS = [
 ];
 const STATEMENT =
   "We built Legacy Heights so the admin disappears. Choose a bed, upload your documents, pay with Paynow and sign your lease — before you arrive. What’s left is *the* *living.*";
-const MARQUEE: [string, "solid" | "outline" | "serif"][] = [
-  ["Single", "solid"],
-  ["Shared", "outline"],
-  ["Premium", "serif"],
-  ["Accessible", "outline"],
-  ["Your bed", "serif"],
-];
-
 export default async function Home({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const q = await searchParams;
-  // The intro plays once per half hour so returning visitors go straight in.
-  const seen = !!(await cookies()).get("lh_intro");
   const today = new Date(new Date().toISOString().slice(0, 10)),
     tomorrow = new Date(today.getTime() + 86400000),
     now = new Date();
@@ -319,34 +308,8 @@ export default async function Home({
   const clock = `${String(Math.floor(clockStart / 60)).padStart(2, "0")}:${String(clockStart % 60).padStart(2, "0")}`;
 
   return (
-    <div
-      className={`home${seen ? " no-intro" : ""}`}
-      data-clock-start={clockStart}
-    >
+    <div className="home is-static" data-clock-start={clockStart}>
       <HomeMotion />
-
-      {/* Intro loader */}
-      <div className="h-intro" data-intro aria-hidden>
-        <div className="h-intro-inner">
-          <div className="h-intro-word">
-            {"Legacy Heights".split("").map((l, i) => (
-              <span key={i} style={{ ["--i" as string]: i }}>
-                {l}
-              </span>
-            ))}
-          </div>
-          <div className="h-intro-meta">
-            <span>CHINHOYI</span>
-            <span data-intro-count>000</span>
-          </div>
-          <div className="h-intro-track">
-            <span />
-          </div>
-        </div>
-      </div>
-      <div className="h-cursor" data-cursor aria-hidden />
-      <div className="h-grain" aria-hidden />
-      <div className="h-progress" data-progress aria-hidden />
 
       <HomeNav />
 
@@ -429,12 +392,15 @@ export default async function Home({
                 Paynow and sign your lease — before you’ve even packed.
               </p>
               <div className="h-hero-actions" data-fade>
-                <Link href="/rooms" className="h-btn h-btn-mint" data-magnetic>
-                  Find your bed <ArrowRight size={18} />
+                <Link href="/rooms" className="h-btn h-btn-mint">
+                  Check rooms <ArrowRight size={18} />
                 </Link>
-                <a href="#journey" className="h-btn h-btn-line" data-magnetic>
-                  How it works
-                </a>
+                <Link
+                  href="/auth?mode=register&next=%2Frooms"
+                  className="h-btn h-btn-line"
+                >
+                  Start application
+                </Link>
               </div>
               <div className="h-cue mono" data-fade aria-hidden>
                 <span>
@@ -502,19 +468,6 @@ export default async function Home({
             </p>
           </div>
         </section>
-        <div className="h-marquee" aria-hidden>
-          <div className="h-marquee-track" data-marquee>
-            {[0, 1].map((k) =>
-              MARQUEE.map(([t, kind]) => (
-                <span key={`${k}-${t}`}>
-                  <span className={`m-${kind}`}>{t}</span>
-                  <i />
-                </span>
-              )),
-            )}
-          </div>
-        </div>
-
         {/* 04 Building */}
         <section id="building" className="h-building" data-scrub="stack">
           <div className="h-sticky h-cols">
@@ -721,11 +674,7 @@ export default async function Home({
                     See every floor, every room and every free bed on the live
                     floor plan.
                   </p>
-                  <Link
-                    href="/rooms"
-                    className="h-btn h-btn-mint"
-                    data-magnetic
-                  >
+                  <Link href="/rooms" className="h-btn h-btn-mint">
                     Open floor plans <ArrowUpRight size={16} />
                   </Link>
                 </div>
@@ -747,21 +696,19 @@ export default async function Home({
               is <em>waiting.</em>
             </h2>
             <div className="h-cta-actions" data-reveal>
-              <Link
-                href="/rooms"
-                className="h-btn h-btn-mint h-btn-lg"
-                data-magnetic
-              >
-                Reserve a bed <ArrowRight size={18} />
+              <Link href="/rooms" className="h-btn h-btn-mint h-btn-lg">
+                Check rooms <ArrowRight size={18} />
               </Link>
               <Link
-                href="/auth"
+                href="/auth?mode=register&next=%2Frooms"
                 className="h-btn h-btn-line h-btn-lg"
-                data-magnetic
               >
-                I already live here
+                Start application
               </Link>
             </div>
+            <p className="h-signin" data-reveal>
+              Already a student here? <Link href="/auth">Sign in</Link>
+            </p>
             <ul className="h-trust" data-reveal>
               <li>
                 <ShieldCheck size={16} /> Encrypted documents

@@ -5,6 +5,7 @@ import {
   api,
   fullFixture,
   reserveViaUi,
+  submitDraft,
   submit,
 } from "./support";
 
@@ -23,6 +24,8 @@ test("A01 staff assign and stage an application while internal review notes stay
   const portal = await resident.newPage(),
     application = await reserveViaUi(portal, f),
     page = await staff.newPage();
+  // Staff only see an application once the student has submitted it.
+  await submitDraft(f, application.id);
   const path = `/workspace/admissions?property=${f.property.id}`;
   const privateText = `SYNTHETIC PRIVATE REVIEW ${f.run}`;
   async function openReview() {

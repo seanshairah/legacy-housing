@@ -34,8 +34,10 @@ test("F01 real UI application → scanned KYC → independent bank verification 
     admissions,
     "application.review",
     { id: a.id, decision: "APPROVED", reason: "Premature approval must fail" },
-    "KYC_INCOMPLETE",
+    "INVALID_APPLICATION_TRANSITION",
   );
+  // The student cannot submit an empty application either.
+  await api(resident, "application.submit", { id: a.id }, "DOCUMENTS_REQUIRED");
   for (const kind of [
     "IDENTITY",
     "RESIDENCE",
@@ -65,6 +67,8 @@ test("F01 real UI application → scanned KYC → independent bank verification 
         reason: "Synthetic evidence independently checked",
       });
   }
+  // Everything is uploaded and checked: now the student submits for review.
+  await api(resident, "application.submit", { id: a.id });
   const ap = await admissions.newPage();
   await ap.goto(`/workspace/admissions?property=${f.property.id}`);
   await submit(
@@ -439,12 +443,27 @@ test("F03 identity delivery, verification, recovery, MFA, cookies, sessions and 
   await page.getByRole("button", { name: "Register", exact: true }).click();
   await page.getByLabel("Full name").fill("Synthetic registered student");
   await page.getByLabel("Mobile number").fill(phone);
-  await page.getByLabel("Resident type").selectOption("STUDENT");
-  await page.getByLabel("Institution").fill("Synthetic institution");
+  await page.getByLabel("University or college").fill("Synthetic institution");
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(f.password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("status")).toContainText("Account created");
+  await page.getByRole("button", { name: /Create account/ }).click();
+  // No codes at sign-up: the student is signed in and sent to the rooms.
+  await expect(page).toHaveURL(/\/rooms/);
+  const registered = await db.user.findUniqueOrThrow({ where: { email } });
+  expect(
+    await db.outboxEvent.count({
+      where: {
+        userId: registered.id,
+        type: { in: ["identity.email", "identity.phone"] },
+      },
+    }),
+  ).toBe(0);
+  // Verification happens later, on request (the confirmed portal's button).
+  await context.request.post("/api/auth", {
+    headers: { Origin: origin },
+    data: { action: "resend", email },
+  });
+  await page.goto("/auth");
   async function code(channel: string, recipient: string, previous = "") {
     let value = "";
     await expect
@@ -511,14 +530,9 @@ test("F03 identity delivery, verification, recovery, MFA, cookies, sessions and 
     .getByRole("button", { name: /Sign in/ })
     .last()
     .click();
-  // A new registration continues into guided onboarding after sign-in.
-  await expect(page).toHaveURL(/\/onboarding/);
-  await expect(
-    page.getByRole("heading", { name: "Verify your email and mobile" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Add your emergency contact" }),
-  ).toBeVisible();
+  // A student with no application yet lands on the rooms to start one.
+  await expect(page).toHaveURL(/\/rooms/);
+  await expect(page.getByRole("heading", { name: /Find your/ })).toBeVisible();
   const cookies = await context.cookies();
   const session = cookies.find((c) => c.name === "legacy_session")!;
   expect(session.httpOnly).toBe(true);

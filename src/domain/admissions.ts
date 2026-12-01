@@ -121,6 +121,9 @@ export async function updateReviewStage(
       throw new Error("APPLICATION_REVIEW_CLOSED");
     if (application.status === d.stage && application.message === d.reason)
       return application;
+    // Asking for more documents must not cost the student their bed.
+    const { holdThroughReview } = await import("./inventory");
+    await holdThroughReview(tx, id);
     const updated = await tx.application.update({
       where: { id },
       data: {
@@ -176,7 +179,8 @@ export async function listAdmissionsReviews(
   await permit(actor, propertyId, "admissions");
   const where = {
     propertyId,
-    ...(d.status !== "ALL" ? { status: d.status } : {}),
+    // Drafts belong to the student until they submit.
+    status: d.status !== "ALL" ? d.status : { not: "DRAFT" },
     ...(d.assignedTo ? { assignedReviewerId: d.assignedTo } : {}),
     ...(d.search
       ? { user: { name: { contains: d.search, mode: "insensitive" as const } } }

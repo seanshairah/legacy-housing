@@ -38,8 +38,6 @@ export async function upload(
     throw new Error("EXPLICIT_MEDICAL_CONSENT_REQUIRED");
   const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
   if (!user.active) throw new Error("UNAUTHENTICATED");
-  if (!user.emailVerifiedAt || !user.phoneVerifiedAt)
-    throw new Error("VERIFY_EMAIL_AND_PHONE");
   const app = await db.application.findFirst({
     where: {
       userId: actor.id,

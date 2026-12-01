@@ -273,17 +273,6 @@ html.h-menu-open {
     display: none;
   }
 }
-@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .home.is-ready,
-  .home.is-ready a,
-  .home.is-ready button {
-    cursor: none;
-  }
-  .home.is-ready input,
-  .home.is-ready textarea {
-    cursor: text;
-  }
-}
 .h-grain {
   position: fixed;
   inset: 0;
@@ -1928,4 +1917,60 @@ html.h-menu-open {
   .h-marquee-track {
     animation: none !important;
   }
+}
+
+/* ── Calm mode: easy navigation over effects ───────────────────────── */
+.h-nav {
+  mix-blend-mode: normal;
+  background: rgba(10, 15, 12, 0.86);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.h-orb,
+.h-wordmark {
+  animation: none !important;
+}
+.h-spot {
+  display: none;
+}
+/* Entrances are short; nothing waits for a long timeline. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .home [data-rise] {
+    transition: transform 0.5s var(--E) !important;
+  }
+  .home [data-fade] {
+    transition:
+      opacity 0.5s var(--E) 0.05s,
+      transform 0.5s var(--E) 0.05s !important;
+  }
+  .home:not(.hero-in) .h-float,
+  .home .h-float {
+    transition:
+      opacity 0.5s var(--E),
+      filter 0.5s var(--E),
+      transform 0.4s var(--E) !important;
+  }
+  .home.is-ready [data-reveal] {
+    transform: translateY(16px);
+    filter: none;
+  }
+  .home [data-reveal].in {
+    transition:
+      opacity 0.45s var(--E),
+      transform 0.45s var(--E) !important;
+  }
+}
+.h-signin {
+  font-size: 14px;
+  color: rgba(238, 241, 236, 0.74);
+}
+.h-signin a {
+  color: var(--mint);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* One plain scroll: no tall pinned sections. */
+.home .h-hero {
+  min-height: min(100svh, 880px);
 }

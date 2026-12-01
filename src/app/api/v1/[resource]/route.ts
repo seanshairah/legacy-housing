@@ -337,7 +337,7 @@ export async function GET(
       });
     if (target === "applications")
       data = await db.application.findMany({
-        where: { propertyId: p, ...dateFilter },
+        where: { propertyId: p, status: { not: "DRAFT" }, ...dateFilter },
         select: { id: true, userId: true, status: true, createdAt: true },
         skip,
         take: 50,

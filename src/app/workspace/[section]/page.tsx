@@ -447,6 +447,7 @@ export default async function Workspace({
                 await db.application.findMany({
                   where: {
                     propertyId: p,
+                    status: { not: "DRAFT" },
                     ...(needle
                       ? {
                           user: {
@@ -1456,7 +1457,10 @@ async function Finance({
   skip: number;
 }) {
   const residents = await db.application.findMany({
-      where: { propertyId: p, status: { notIn: ["DECLINED", "WITHDRAWN"] } },
+      where: {
+        propertyId: p,
+        status: { notIn: ["DECLINED", "WITHDRAWN", "DRAFT"] },
+      },
       include: { user: true },
     }),
     payments = await db.payment.findMany({

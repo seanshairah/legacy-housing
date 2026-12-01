@@ -74,6 +74,24 @@ export default async function Rooms({
     },
   });
   const selected = properties.find((p) => p.id === q.property) || properties[0];
+  // Where a signed-out visitor returns to after creating an account.
+  const here = `/rooms?${new URLSearchParams(
+    Object.fromEntries(
+      (["property", "startAt", "endAt", "category"] as const)
+        .filter((k) => q[k])
+        .map((k) => [k, q[k]!]),
+    ),
+  )}`;
+  const myApplication = user
+    ? await db.application.findFirst({
+        where: {
+          userId: user.id,
+          status: { notIn: ["DECLINED", "WITHDRAWN", "ENDED"] },
+        },
+        select: { id: true, status: true },
+      })
+    : null;
+  const canChooseBed = !myApplication || myApplication.status === "DRAFT";
   const rates =
     selected && valid
       ? await db.ratePlan.findMany({
@@ -100,16 +118,22 @@ export default async function Rooms({
           </p>
         </div>
         <form className="filter-bar" method="get" id="apply">
-          <label>
-            Property
-            <select name="property" defaultValue={selected?.id}>
-              {properties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {properties.length > 1 ? (
+            <label>
+              Property
+              <select name="property" defaultValue={selected?.id}>
+                {properties.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            selected && (
+              <input type="hidden" name="property" value={selected.id} />
+            )
+          )}
           <label>
             Move-in
             <input
@@ -158,6 +182,34 @@ export default async function Rooms({
             {q.success}
           </p>
         )}
+        {!user ? (
+          <p className="notice">
+            Browse freely. When you find a bed, choose{" "}
+            <strong>Start application</strong>. You create your account first,
+            with no codes to enter, then come straight back here.{" "}
+            <Link
+              className="text-link"
+              href={`/auth?next=${encodeURIComponent(here)}`}
+            >
+              Already registered? Sign in
+            </Link>
+          </p>
+        ) : myApplication && !canChooseBed ? (
+          <p className="notice">
+            You already have an application.{" "}
+            <Link className="text-link" href="/portal">
+              Open my application
+            </Link>
+          </p>
+        ) : myApplication ? (
+          <p className="notice">
+            Your application is a draft. Choose the bed you want, or{" "}
+            <Link className="text-link" href="/onboarding">
+              continue your application
+            </Link>
+            .
+          </p>
+        ) : null}
         {selected?.slug.startsWith("demo-") && (
           <p className="demo-note">
             Development catalogue · synthetic inventory and illustrative prices.
@@ -303,11 +355,19 @@ export default async function Rooms({
                                       for selected stay
                                     </p>
                                     {available &&
-                                      (user ? (
+                                      (!user ? (
+                                        <Link
+                                          className="button small-button"
+                                          href={`/auth?mode=register&next=${encodeURIComponent(here)}`}
+                                        >
+                                          Start application{" "}
+                                          <ArrowUpRight size={14} />
+                                        </Link>
+                                      ) : !myApplication ? (
                                         <ActionForm
                                           action="reserve"
                                           idempotencyKey={randomUUID()}
-                                          next="/portal"
+                                          next="/onboarding"
                                           bedId={bed.id}
                                           tenancyTermsHash={
                                             selected.templates[0]
@@ -334,17 +394,23 @@ export default async function Rooms({
                                             </span>
                                           </label>
                                           <button className="button small-button">
-                                            Reserve <ArrowUpRight size={14} />
+                                            Reserve this bed{" "}
+                                            <ArrowUpRight size={14} />
                                           </button>
                                         </ActionForm>
-                                      ) : (
-                                        <Link
-                                          className="text-button"
-                                          href="/auth"
+                                      ) : myApplication.status === "DRAFT" ? (
+                                        <ActionForm
+                                          action="reselect"
+                                          id={myApplication.id}
+                                          bedId={bed.id}
+                                          next="/onboarding"
                                         >
-                                          Sign in to reserve ↗
-                                        </Link>
-                                      ))}
+                                          <button className="button small-button">
+                                            Choose this bed{" "}
+                                            <ArrowUpRight size={14} />
+                                          </button>
+                                        </ActionForm>
+                                      ) : null)}
                                   </div>
                                 );
                               })}

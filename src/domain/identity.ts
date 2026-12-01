@@ -19,21 +19,19 @@ import {
   newTotpSecret,
 } from "../lib/security";
 import { event } from "./events";
-export const registrationSchema = z
-  .object({
-    name: z.string().trim().min(2).max(120),
-    email: z
-      .string()
-      .email()
-      .transform((v) => v.toLowerCase()),
-    phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
-    password: z.string().min(12).max(128),
-    residentType: z.enum(["STUDENT", "PRIVATE"]),
-    institution: z.string().max(120).optional(),
-  })
-  .refine((v) => v.residentType !== "STUDENT" || !!v.institution?.trim(), {
-    message: "Students must provide an institution",
-  });
+import { smsAvailable } from "./contacts";
+export const registrationSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z
+    .string()
+    .email()
+    .transform((v) => v.toLowerCase()),
+  phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
+  password: z.string().min(12).max(128),
+  // Legacy Heights is student accommodation, so every applicant is a student.
+  residentType: z.enum(["STUDENT", "PRIVATE"]).default("STUDENT"),
+  institution: z.string().trim().min(2).max(120),
+});
 export async function rateLimit(key: string, limit = 8) {
   const rows = await db.$queryRaw<
     { count: number }[]
@@ -111,8 +109,8 @@ export async function register(input: unknown) {
     const user = await tx.user.create({
       data: { ...fields, passwordHash: digest },
     });
-    await createCode(tx, user.id, "EMAIL", "EMAIL");
-    await createCode(tx, user.id, "PHONE", "SMS");
+    // No codes at sign-up: a student can apply straight away and verifies once
+    // their application is confirmed (see sendMyVerification).
     await event(tx, user.id, null, "identity.registered", user.id);
     return user.id;
   });
@@ -389,7 +387,9 @@ export async function resendVerification(email: string) {
   if (!u?.active) return;
   await transaction(async (tx) => {
     if (!u.emailVerifiedAt) await createCode(tx, u.id, "EMAIL", "EMAIL");
-    if (!u.phoneVerifiedAt) await createCode(tx, u.id, "PHONE", "SMS");
+    // A mobile code can only be delivered when an SMS provider is configured.
+    if (!u.phoneVerifiedAt && smsAvailable())
+      await createCode(tx, u.id, "PHONE", "SMS");
     await event(tx, u.id, null, "identity.verification_resent", u.id);
   });
 }
