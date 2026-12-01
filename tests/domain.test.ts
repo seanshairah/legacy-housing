@@ -14,6 +14,7 @@ import {
   reserve,
   expireHolds,
   reviewApplication,
+  submitApplication,
 } from "../src/domain/inventory";
 import { permit } from "../src/domain/access";
 import {
@@ -197,7 +198,7 @@ describe("identity and property authorization", () => {
       consumeChallenge(reset, "Another secure password 52!"),
     ).rejects.toThrow("INVALID_OR_EXPIRED_TOKEN");
   });
-  it("requires staff MFA, verifies passwords, and blocks unverified contacts from booking", async () => {
+  it("requires staff MFA and verifies passwords, while unverified students can still start an application", async () => {
     const f = await fixture();
     await db.user.update({
       where: { id: f.admin.id },
@@ -210,9 +211,9 @@ describe("identity and property authorization", () => {
       where: { id: f.resident.id },
       data: { phoneVerifiedAt: null },
     });
-    await expect(reserve(f.resident, hold(f.room.beds[0].id))).rejects.toThrow(
-      "VERIFY_EMAIL_AND_PHONE",
-    );
+    // Students apply first and verify after confirmation: no code to book.
+    const started = await reserve(f.resident, hold(f.room.beds[0].id));
+    expect(started.application.status).toBe("DRAFT");
   });
   it("does not accept student registration without institution", async () => {
     await expect(
@@ -494,6 +495,7 @@ describe("private KYC, lease evidence and support journeys", () => {
       await scanDocument(d.id);
       await reviewDocument(f.kyc, d.id, true, "Synthetic evidence checked");
     }
+    await submitApplication(f.resident, a.application.id);
     await reviewApplication(
       f.admin,
       a.application.id,
@@ -1055,6 +1057,7 @@ describe("zero-deposit admission and reusable verified credit", () => {
           scanResult: "CLEAN",
         },
       });
+    await submitApplication(f.resident, a.application.id);
     await reviewApplication(
       f.admin,
       a.application.id,

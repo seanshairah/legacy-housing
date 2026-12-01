@@ -29,6 +29,7 @@ import {
 import {
   reserve,
   reviewApplication,
+  submitApplication,
   joinWaitlist,
 } from "../src/domain/inventory";
 import { upload, scanDocument, reviewDocument } from "../src/domain/documents";
@@ -315,6 +316,8 @@ async function journey(
   const docs = [];
   for (const kind of REQUIRED) docs.push(await document(p, kind));
   if (opts.sponsor) await document(p, "SPONSOR");
+  // The student submits once their documents are in; staff see it from here.
+  await submitApplication(p, application.id);
   if (!reached(stage, "KYC_APPROVED")) return { application };
   for (const d of docs)
     await reviewDocument(
@@ -432,6 +435,27 @@ await joinWaitlist(waiting, {
   endAt: semesterEnd,
 });
 await student("browsing", "Ruvarashe Kanengoni", universities[0]);
+// A student part-way through the application steps: bed held, one document
+// uploaded, no emergency contact, nothing submitted yet.
+const drafter = await student(
+  "applicant-draft",
+  "Chipo Madondo",
+  universities[1],
+);
+await reserve(drafter, {
+  bedId: nextBed(),
+  startAt: later,
+  endAt: semesterEnd,
+  consent: true,
+  termsVersion: APPLICATION_POLICY_VERSION,
+  tenancyTermsHash: hash(tenancyBody),
+  idempotencyKey: `demo-${drafter.id}`,
+});
+await document(drafter, "IDENTITY");
+await db.user.update({
+  where: { id: drafter.id },
+  data: { emergencyName: null, emergencyPhone: null },
+});
 // A locked account for the administrator unlock queue.
 await db.application.create({
   data: {

@@ -93,16 +93,68 @@ async function propertyWithAdmin() {
   return { property, admin, finance };
 }
 
-it("registration sends six-digit email and SMS codes that activate the account only when both are entered", async () => {
+// A mobile code only exists when an SMS provider is configured.
+async function withSms<T>(fn: () => Promise<T>) {
+  const before = [process.env.SMSPOP_API_KEY, process.env.SMSPOP_SENDER_ID];
+  process.env.SMSPOP_API_KEY = "test-sms-key";
+  process.env.SMSPOP_SENDER_ID = "TEST";
+  try {
+    return await fn();
+  } finally {
+    for (const [i, k] of ["SMSPOP_API_KEY", "SMSPOP_SENDER_ID"].entries())
+      if (before[i] === undefined) delete process.env[k];
+      else process.env[k] = before[i];
+  }
+}
+
+it("registration sends no codes: the student is in at once and verifies by email later", async () => {
   const email = `register-${randomUUID()}@example.invalid`;
   const id = await register({
     name: "Synthetic registrant",
     email,
     phone: phone(),
     password,
-    residentType: "STUDENT",
     institution: "Synthetic University",
   });
+  // No codes, and the account works straight away.
+  expect(
+    await db.outboxEvent.count({
+      where: { userId: id, type: { in: ["identity.email", "identity.phone"] } },
+    }),
+  ).toBe(0);
+  expect(await session(await login(email, password))).not.toBeNull();
+  // Defaults to a student: this is student accommodation.
+  expect(
+    (await db.user.findUniqueOrThrow({ where: { id } })).residentType,
+  ).toBe("STUDENT");
+  // Verifying is on request. Without SMS only the email code is sent.
+  await resendVerification(email);
+  expect(
+    await db.outboxEvent.count({
+      where: { userId: id, type: "identity.phone" },
+    }),
+  ).toBe(0);
+  const { code } = await latestCode(id, "identity.email");
+  expect(await verifyCode({ email, code })).toEqual({
+    emailVerified: true,
+    phoneVerified: false,
+  });
+  const { contactsVerified } = await import("../src/domain/contacts");
+  const user = await db.user.findUniqueOrThrow({ where: { id } });
+  expect(contactsVerified(user)).toBe(true);
+  await withSms(async () => expect(contactsVerified(user)).toBe(false));
+});
+
+it("with SMS available, both the email and the mobile code are sent and each is bound to its own account", async () => {
+  const email = `register-${randomUUID()}@example.invalid`;
+  const id = await register({
+    name: "Synthetic registrant",
+    email,
+    phone: phone(),
+    password,
+    institution: "Synthetic University",
+  });
+  await withSms(() => resendVerification(email));
   const emailCode = await latestCode(id, "identity.email");
   const smsCode = await latestCode(id, "identity.phone");
   expect(emailCode.code).toMatch(/^\d{6}$/);
@@ -149,10 +201,10 @@ it("resend replaces earlier codes and only covers contacts still unverified", as
     where: { id: u.id },
     data: { emailVerifiedAt: new Date() },
   });
-  await resendVerification(u.email);
+  await withSms(() => resendVerification(u.email));
   const first = await latestCode(u.id, "identity.phone");
   await db.rateLimit.deleteMany({ where: { key: `resend:${u.email}` } });
-  await resendVerification(u.email);
+  await withSms(() => resendVerification(u.email));
   const second = await latestCode(u.id, "identity.phone");
   expect(
     await db.outboxEvent.count({

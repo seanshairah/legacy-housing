@@ -1457,7 +1457,10 @@ async function Finance({
   skip: number;
 }) {
   const residents = await db.application.findMany({
-      where: { propertyId: p, status: { notIn: ["DECLINED", "WITHDRAWN", "DRAFT"] } },
+      where: {
+        propertyId: p,
+        status: { notIn: ["DECLINED", "WITHDRAWN", "DRAFT"] },
+      },
       include: { user: true },
     }),
     payments = await db.payment.findMany({

@@ -1,6 +1,10 @@
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { db } from "../src/lib/db";
-import { reserve, reviewApplication } from "../src/domain/inventory";
+import {
+  reserve,
+  reviewApplication,
+  submitApplication,
+} from "../src/domain/inventory";
 import { upload, scanDocument, reviewDocument } from "../src/domain/documents";
 import { proposePayment, reviewProof } from "../src/domain/finance";
 import {
@@ -77,7 +81,9 @@ for (const kind of ["IDENTITY", "RESIDENCE"]) {
       "Synthetic fixture checked; not genuine identity evidence",
     );
 }
-if (application.status === "SUBMITTED")
+if (application.status === "DRAFT")
+  await submitApplication(user, application.id);
+if (application.status === "SUBMITTED" || application.status === "DRAFT")
   await reviewApplication(
     admin,
     application.id,

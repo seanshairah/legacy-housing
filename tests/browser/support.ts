@@ -217,3 +217,34 @@ export async function reserveViaUi(
     where: { userId: f.people.RESIDENT.id, propertyId: f.property.id },
   });
 }
+
+// For journeys that are not about documents: give the draft the records the
+// student would have uploaded, then submit it through the real domain rule, so
+// staff have something to review.
+export async function submitDraft(
+  f: Awaited<ReturnType<typeof fullFixture>>,
+  applicationId: string,
+) {
+  const { REQUIRED_DOCUMENTS, submitApplication } =
+    await import("../../src/domain/inventory");
+  const student = f.people.RESIDENT;
+  const user = await db.user.findUniqueOrThrow({ where: { id: student.id } });
+  for (const kind of REQUIRED_DOCUMENTS(user.residentType))
+    if (!(await db.document.count({ where: { applicationId, kind } })))
+      await db.document.create({
+        data: {
+          userId: student.id,
+          propertyId: f.property.id,
+          applicationId,
+          kind,
+          filename: `${kind}.pdf`,
+          mime: "application/pdf",
+          bytes: 100,
+          hash: randomUUID(),
+          storageKey: randomUUID(),
+          state: "CLEAN",
+          scanResult: "CLEAN",
+        },
+      });
+  return submitApplication({ id: student.id }, applicationId);
+}
