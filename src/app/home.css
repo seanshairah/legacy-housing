@@ -9,7 +9,7 @@
   --forest: #22301f;
   --forest-deep: #24331f;
   --f-2: #5b6455;
-  --f-3: #948c7c;
+  --f-3: #6a6253;
   --terracotta: #c1653a;
   --terracotta-dark: #e7a27a;
   --sage: #7e9b78;
@@ -621,12 +621,19 @@ body:has(.home) {
   line-height: 1.08;
   color: var(--forest);
 }
+/* Words "light up" from a muted tone that still meets WCAG AA contrast. */
 .h-statement [data-word] {
-  opacity: 0.14;
-  transition: opacity 0.4s;
+  color: #6e6657;
+  transition: color 0.4s;
 }
 .h-statement [data-word].lit {
-  opacity: 1;
+  color: var(--forest);
+}
+.h-statement [data-word].em {
+  color: #9a4a26;
+}
+.h-statement [data-word].em.lit {
+  color: var(--terracotta);
 }
 .h-statement .em {
   font-style: italic;
@@ -711,8 +718,8 @@ body:has(.home) {
   padding: 14px 0;
   border-top: 1px solid rgba(245, 239, 228, 0.12);
   font-size: 16px;
-  opacity: 0.45;
-  transition: opacity 0.4s;
+  color: rgba(245, 239, 228, 0.7);
+  transition: color 0.4s;
 }
 .h-floor-list li span:last-child {
   font-size: 14px;
@@ -723,7 +730,7 @@ body:has(.home) {
 .h-building[data-active="1"] [data-floor-row="1"],
 .h-building[data-active="2"] [data-floor-row="2"],
 .h-building[data-active="3"] [data-floor-row="3"] {
-  opacity: 1;
+  color: var(--linen);
 }
 .h-stack-wrap {
   position: relative;
@@ -1384,13 +1391,16 @@ body:has(.home) {
   display: none;
 }
 .home-static .h-statement [data-word] {
-  opacity: 1;
+  color: var(--forest);
+}
+.home-static .h-statement [data-word].em {
+  color: var(--terracotta);
 }
 .home-static .h-two {
   padding-block: 96px;
 }
 .home-static .h-floor-list li {
-  opacity: 1;
+  color: var(--linen);
 }
 .home-static .h-plate {
   transform: translateZ(calc(var(--i) * 70px));

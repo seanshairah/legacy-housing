@@ -92,7 +92,11 @@ export default async function Workspace({
     : 0;
   const theme =
     colour && 1.05 / (luminance + 0.05) >= 4.5
-      ? ({ "--brand-green": colour, "--accent": colour } as CSSProperties)
+      ? ({
+          "--green": colour,
+          "--brand-green": colour,
+          "--accent": colour,
+        } as CSSProperties)
       : undefined;
   const p = selected.id,
     next = `/workspace/${section}`,

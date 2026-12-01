@@ -13,7 +13,7 @@
   --divider-2: #edede8;
   --ink: #17201b;
   --ink-2: #4f5853;
-  --ink-3: #8c938e;
+  --ink-3: #626963;
   --dark: #121a16;
   --dark-raised: #1b2520;
   --dark-active: #24302a;
@@ -30,7 +30,7 @@
   --chip-red: #f8e4e1;
   --chip-red-t: #b83a3a;
   --chip-amber: #f5ecd9;
-  --chip-amber-t: #9a6a14;
+  --chip-amber-t: #7a520c;
   --chip-grey: #f2f2ee;
   --chip-grey-t: #4f5853;
   --chip-blue: #e8edf6;
@@ -452,8 +452,8 @@ textarea:focus {
 }
 input[type="checkbox"],
 input[type="radio"] {
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
   margin: 0;
   accent-color: var(--ink);
   flex-shrink: 0;
@@ -881,8 +881,7 @@ td .badge {
   color: var(--ink-3);
 }
 .plan-bed.occupied {
-  color: var(--ink-3);
-  opacity: 0.55;
+  color: #b5bab6;
 }
 .plan-access {
   position: absolute;
@@ -1500,13 +1499,13 @@ td .badge {
 }
 .sidebar.dark .brand-sub,
 .sidebar.dark .sidebar-label {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.62);
 }
 .sidebar.dark nav a {
   color: rgba(255, 255, 255, 0.72);
 }
 .sidebar.dark nav a svg {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.62);
 }
 .sidebar.dark nav a:hover {
   background: var(--dark-raised);
@@ -1521,7 +1520,7 @@ td .badge {
 }
 .sidebar.dark .nav-count {
   background: transparent;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.64);
 }
 .sidebar.dark .property-switch,
 .sidebar.dark .org-switch {
@@ -1539,7 +1538,7 @@ td .badge {
   border-color: transparent;
 }
 .sidebar.dark .sidebar-bottom small {
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.64);
 }
 .sidebar.dark .avatar {
   background: var(--accent-on-dark);
@@ -1698,7 +1697,7 @@ td .badge {
   align-items: center;
   gap: 12px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.64);
 }
 .next-card .hold-chip {
   display: inline-flex;
@@ -2479,7 +2478,7 @@ td .badge {
   box-shadow: 0 0 0 2px var(--ink);
 }
 .onboard-step:not(.current):not(.done) {
-  opacity: 0.72;
+  background: rgba(255, 255, 255, 0.6);
 }
 .onboard-step-head {
   display: flex;

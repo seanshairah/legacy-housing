@@ -27,7 +27,9 @@ export function Brand({
       </span>
       <span>
         {displayName || "Legacy Heights"}
-        <span className="brand-sub">{sub}</span>
+        <span className="brand-sub" aria-hidden>
+          {sub}
+        </span>
       </span>
     </Link>
   );
