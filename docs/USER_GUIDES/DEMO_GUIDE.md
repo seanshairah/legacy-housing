@@ -38,7 +38,8 @@ All addresses end in `@demo.legacy.invalid`.
 | `resident-11`                  | Anesu Chiweshe                                | In arrears; a rejected payment proof with the reason                 |
 | `resident-12`                  | Vimbai Ndlovu                                 | In arrears with a late-payment penalty                               |
 | `resident-03`                  | Kudzai Marufu                                 | Also has a medical declaration only the medical reviewer can open    |
-| `applicant-documents`          | Applicant                                     | Documents uploaded, waiting for review                               |
+| `applicant-draft`              | Chipo Madondo                                 | Mid-application: bed held, one document, nothing submitted yet       |
+| `applicant-documents`          | Applicant                                     | Submitted: shows the Awaiting confirmation page                      |
 | `applicant-review`             | Applicant                                     | Documents approved, waiting for an admissions decision               |
 | `applicant-deposit`            | Applicant                                     | Approved; deposit due                                                |
 | `applicant-proof`              | Applicant                                     | Deposit proof waiting for Finance                                    |
@@ -63,6 +64,17 @@ All addresses end in `@demo.legacy.invalid`.
 2. Sign in as `accommodation` and as `property`: each has an alert titled "Student complaint", and the request is under **Service requests → Complaints**.
 3. Reply and set a status from either account. The student sees the response on their own request.
 4. Sign in as `finance`: there is no Service requests section and no alert, because complaints are not Finance's work.
+
+### The student journey, start to finish
+
+1. **Browse:** `/rooms` is public. No account is needed to look at floors, beds and prices.
+2. **Start application:** on a bed, choose **Start application**. A short sign-up (name, mobile, college, email, password) signs the student in at once. There are no codes to enter. They land back on the rooms.
+3. **Reserve:** accept the application policy and reserve the bed. This starts a private draft; staff cannot see it yet.
+4. **Four steps** at `/onboarding`: bed, emergency contact, documents (ID or passport, registration letter, proof of residence), then **Submit for review**.
+5. **Awaiting confirmation:** after submitting, the student sees a short page with a progress line, the held bed, document status and what happens next. It refreshes by itself. The bed stays held for 72 hours while staff review.
+6. **Confirmed:** when Accommodation Administration approves, the full portal opens. The student verifies their email (a code by email; a mobile code only when an SMS provider is configured), pays the deposit and signs the lease.
+
+To show it live, register a new student, or sign in as `applicant-draft` (steps 3 to 4) or `applicant-documents` (step 5). Staff confirm from **Applications** as `accommodation`.
 
 ## 3. Every page and how it works
 
