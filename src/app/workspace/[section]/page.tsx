@@ -101,6 +101,9 @@ export default async function Workspace({
   const p = selected.id,
     next = `/workspace/${section}`,
     needle = (q.search || "").slice(0, 80),
+    ticketType = (
+      ["COMPLAINT", "MAINTENANCE", "SUPPORT", "COMPLIMENT"] as const
+    ).find((t) => t === q.type),
     page = Math.max(1, Math.min(10000, parseInt(q.page || "1") || 1)),
     skip = (page - 1) * 20;
   await activity(u.id, p, "workspace.viewed", section);
@@ -111,6 +114,21 @@ export default async function Workspace({
       (m) =>
         m.propertyId === p && rolePermissions[m.role]?.includes(capability),
     );
+  const ticketCounts: Record<string, number> =
+    section === "operations"
+      ? Object.fromEntries(
+          (
+            await db.ticket.groupBy({
+              by: ["type"],
+              where: {
+                propertyId: p,
+                status: { notIn: ["RESOLVED", "CLOSED"] },
+              },
+              _count: { _all: true },
+            })
+          ).map((g) => [g.type, g._count._all]),
+        )
+      : {};
   const supportFiles =
     section === "operations"
       ? await db.document.findMany({
@@ -1020,10 +1038,32 @@ export default async function Workspace({
                   Upload for scanning
                 </button>
               </form>
+              <nav className="tab-row" aria-label="Filter by type">
+                {(
+                  [
+                    ["", "All"],
+                    ["COMPLAINT", "Complaints"],
+                    ["MAINTENANCE", "Maintenance"],
+                    ["SUPPORT", "Support"],
+                    ["COMPLIMENT", "Compliments"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <Link
+                    key={k || "all"}
+                    href={`${next}?property=${p}${k ? `&type=${k}` : ""}`}
+                    aria-current={(ticketType || "") === k ? "page" : undefined}
+                    className={`tab${(ticketType || "") === k ? " active" : ""}`}
+                  >
+                    {label}
+                    {k ? ` · ${ticketCounts[k] || 0}` : ""}
+                  </Link>
+                ))}
+              </nav>
               {(
                 await db.ticket.findMany({
                   where: {
                     propertyId: p,
+                    ...(ticketType ? { type: ticketType } : {}),
                     ...(needle
                       ? { subject: { contains: needle, mode: "insensitive" } }
                       : {}),

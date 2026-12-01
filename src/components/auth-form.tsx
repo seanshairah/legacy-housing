@@ -38,6 +38,43 @@ const modes: Record<string, { tab: string; title: string; submit: string }> = {
     submit: "Accept staff invitation",
   },
 };
+// The API answers with stable codes; people read sentences.
+const ERRORS: Record<string, string> = {
+  INVALID_CREDENTIALS:
+    "That email and password do not match. Check them and try again.",
+  MFA_CODE_REQUIRED:
+    "Enter the six-digit code from your authenticator app to sign in.",
+  MFA_VERIFICATION_FAILED:
+    "That authenticator code was not accepted. Wait for the next code and try again.",
+  RATE_LIMITED: "Too many attempts. Wait a few minutes and try again.",
+  ACCOUNT_LOCKED_RESET_OR_CONTACT_ADMIN:
+    "This account is locked. Reset your password or ask an administrator to unlock it.",
+  INVALID_OR_EXPIRED_CODE:
+    "That code is wrong or has expired. Request a new one.",
+  INVALID_OR_EXPIRED_TOKEN:
+    "That link is wrong or has expired. Request a new one.",
+  SMS_CODE_INVALID_OR_EXPIRED:
+    "That text-message code is wrong or has expired. Request a new one.",
+  SMS_CODE_SENT: "We sent a code to your mobile number. Enter it to continue.",
+  VERIFY_MOBILE_BEFORE_SMS_MFA:
+    "Verify your mobile number before using text-message sign-in.",
+  STAFF_MFA_ENROLLMENT_REQUIRED:
+    "Staff accounts need an authenticator. Use the MFA tab to set one up first.",
+  IDENTITY_CHANGED_SIGN_IN_AGAIN: "Your details changed. Sign in again.",
+  INVITATION_INVALID_OR_EXPIRED:
+    "That invitation is invalid or has expired. Ask for a new one.",
+  PASSWORD_CONFIRMATION_FAILED: "The two passwords do not match.",
+  REQUEST_SIZE_LIMIT: "That request was too large.",
+  REQUEST_FAILED: "Something went wrong. Please try again.",
+};
+function plainError(code: string) {
+  return (
+    ERRORS[code] ||
+    (/^[A-Z][A-Z0-9_]+$/.test(code)
+      ? "Something went wrong. Please try again."
+      : code)
+  );
+}
 export function AuthForm() {
   const [mode, setMode] = useState("login"),
     [message, setMessage] = useState(""),
@@ -157,7 +194,11 @@ export function AuthForm() {
                 `${result.message} Sign in to continue setting up your account.`,
               );
             } else
-              setMessage(result.error || result.message || "Request complete.");
+              setMessage(
+                (result.error && plainError(result.error)) ||
+                  result.message ||
+                  "Request complete.",
+              );
           } catch {
             setMessage("Connection failed. Please try again.");
           } finally {
@@ -354,7 +395,9 @@ export function AuthForm() {
                   body: JSON.stringify({ action: "resend", email }),
                 });
                 const result = await response.json();
-                setMessage(result.error || result.message);
+                setMessage(
+                  (result.error && plainError(result.error)) || result.message,
+                );
               } catch {
                 setMessage("Connection failed. Please try again.");
               } finally {

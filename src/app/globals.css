@@ -2680,3 +2680,28 @@ td .badge {
     font-size: 24px;
   }
 }
+
+/* Filter tabs (service requests by type) */
+.tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.tab-row .tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2, var(--ink));
+  font-size: 13px;
+  text-decoration: none;
+}
+.tab-row .tab.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}

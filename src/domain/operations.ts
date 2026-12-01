@@ -49,9 +49,42 @@ export async function createTicket(actor: Actor, input: unknown) {
       {},
       actor.id,
     );
+    // Route the request to the staff who own that kind of issue, so a logged
+    // complaint is seen by the Accommodation Administrator and the Property
+    // Manager without anyone having to go looking for it.
+    const recipients = await tx.membership.findMany({
+      where: {
+        propertyId: d.propertyId,
+        role: { in: [...ticketAudience[d.type]] },
+        user: { active: true },
+        userId: { not: actor.id },
+      },
+      distinct: ["userId"],
+      select: { userId: true },
+    });
+    const label = {
+      COMPLAINT: "Student complaint",
+      MAINTENANCE: "Maintenance request",
+      COMPLIMENT: "Student compliment",
+      SUPPORT: "Support request",
+    }[d.type];
+    for (const r of recipients)
+      await tx.notification.create({
+        data: {
+          userId: r.userId,
+          title: `${label}: ${d.subject.slice(0, 80)}`,
+          body: `${d.priority === "NORMAL" ? "" : `${d.priority.toLowerCase()} priority. `}A resident logged a ${label.toLowerCase()} (${d.category}). Open Service requests to respond. Reference ${ticket.id}.`,
+        },
+      });
     return ticket;
   });
 }
+const ticketAudience = {
+  COMPLAINT: ["ADMISSIONS", "PROPERTY_MANAGER"],
+  MAINTENANCE: ["PROPERTY_MANAGER", "CARETAKER", "MAINTENANCE_OFFICER"],
+  SUPPORT: ["ADMISSIONS"],
+  COMPLIMENT: ["ADMISSIONS", "PROPERTY_MANAGER"],
+} as const;
 const booleanInput = z.preprocess(
   (value) =>
     value === "on" || value === "true"
