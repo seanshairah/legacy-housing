@@ -1,27 +1,49 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import {
   ArrowRight,
+  ArrowUpRight,
+  BadgeCheck,
+  BatteryFull,
   BedSingle,
+  FileSignature,
   FileText,
   GraduationCap,
-  Heart,
   House,
+  IdCard,
   KeyRound,
-  Leaf,
-  PenLine,
-  Play,
-  Plus,
+  Megaphone,
   ShieldCheck,
+  Signal,
   Smartphone,
+  Timer,
   Wallet,
+  Wrench,
 } from "lucide-react";
 import { db } from "../lib/db";
 import { money } from "../domain/finance";
 import { bedStatus, type BedStatus } from "../domain/occupancy";
 import { HomeMotion } from "../components/home-motion";
+import { HomeNav } from "../components/home-nav";
 import "./home.css";
 export const dynamic = "force-dynamic";
 
+type Dot = "a" | "h" | "r";
+const dot = (s: BedStatus): Dot =>
+  s === "AVAILABLE" ? "a" : s === "HELD" ? "h" : "r";
+const WORDS = [
+  "Zero",
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+];
 const CATEGORIES = [
   [
     "SINGLE",
@@ -31,109 +53,155 @@ const CATEGORIES = [
   [
     "SHARED",
     "Shared",
-    "Share with one other student — each bed booked and billed on its own.",
+    "Two students, two desks — each bed booked and billed on its own.",
   ],
-  ["PREMIUM", "Premium", "More room, a double bed and your own bathroom."],
+  ["PREMIUM", "Premium", "More space, a double bed and your own bathroom."],
   [
     "ACCESSIBLE",
     "Accessible",
-    "Ground floor and step-free, with wide doors and grab rails.",
+    "Ground floor, step-free, wide doors and grab rails.",
   ],
 ] as const;
-const STEPS = [
+const CROPS = ["50% 20%", "20% 50%", "80% 60%", "50% 90%"];
+// Illustrative journey shown on the phone. Rows are samples, not live records.
+const STEPS: {
+  n: string;
+  title: string;
+  body: string;
+  short: string;
+  phone: string;
+  rows: [typeof IdCard, string, string, string, string, string][];
+  cta: string;
+}[] = [
   {
+    n: "01",
+    title: "Pick your bed",
+    body: "Browse floor by floor and see which beds are free for your dates, live.",
     short: "Choose",
-    title: "Choose your bed",
-    body: "Look floor by floor and pick the bed that feels right. Shared rooms are booked one bed at a time.",
-    icon: BedSingle,
-    tone: "sage",
-    phone: "Pick a bed",
+    phone: "Room 102",
     rows: [
-      ["Bed A", "Taken", "—", "muted"],
-      ["Bed B", "Free for your dates", "Reserve", "sage"],
+      [BedSingle, "Bed A", "Taken", "—", "#F1F0EA", "#5f6661"],
+      [BedSingle, "Bed B", "Free for your dates", "$720", "#E1F1E3", "#2F6A2A"],
     ],
     cta: "Reserve Bed B",
   },
   {
-    short: "Apply",
+    n: "02",
     title: "Apply & upload",
-    body: "One short form, then your ID and CUT registration letter. Every file is scanned, encrypted and kept private.",
-    icon: FileText,
-    tone: "terracotta",
+    body: "One short form, then your ID and registration letter. Every file is encrypted and virus-scanned.",
+    short: "Bed",
     phone: "Your documents",
     rows: [
-      ["National ID", "national-id.pdf", "Approved", "sage"],
-      ["CUT registration letter", "cut-letter.pdf", "Checking", "terracotta"],
-      ["Emergency contact", "Added", "Done", "sage"],
+      [
+        IdCard,
+        "National ID",
+        "national-id.pdf",
+        "Approved",
+        "#E1F1E3",
+        "#2F6A2A",
+      ],
+      [
+        GraduationCap,
+        "Registration letter",
+        "cut-letter.pdf",
+        "Scanning",
+        "#F4E1D3",
+        "#8A4524",
+      ],
+      [
+        House,
+        "Proof of residence",
+        "utility.pdf",
+        "Approved",
+        "#E1F1E3",
+        "#2F6A2A",
+      ],
     ],
-    cta: "Send application",
+    cta: "Submit application",
   },
   {
+    n: "03",
+    title: "Pay the deposit",
+    body: "Approve on your phone with EcoCash or OneMoney, or pay by card. Your receipt lands instantly.",
     short: "Pay",
-    title: "Pay your deposit",
-    body: "Approve on your phone with EcoCash or OneMoney, or pay by card. Your receipt arrives straight away.",
-    icon: Wallet,
-    tone: "lilac",
     phone: "Pay deposit",
     rows: [
-      ["EcoCash", "Approve on your phone", "Selected", "sage"],
-      ["Deposit", "Secures your bed", "Due", "ink"],
-      ["Bed held", "Until payment", "On hold", "terracotta"],
+      [Smartphone, "EcoCash", "077 300 1122", "Selected", "#E1F1E3", "#2F6A2A"],
+      [Wallet, "Deposit", "INV-0042", "$150.00", "#F1F0EA", "#0A0F0C"],
+      [Timer, "Bed held", "Released if unpaid", "@clock", "#F4E1D3", "#8A4524"],
     ],
-    cta: "Send prompt to my phone",
+    cta: "Send prompt to phone",
   },
   {
-    short: "Sign",
+    n: "04",
     title: "Sign your lease",
-    body: "Read it in the portal and sign online — or download it, sign on paper and upload a scan.",
-    icon: PenLine,
-    tone: "sand",
+    body: "Read it, sign with your authenticator, download your copy. Prefer paper? Upload a signed scan.",
+    short: "Sign",
     phone: "Your lease",
     rows: [
-      ["Lease agreement", "Your dates and room", "Ready", "terracotta"],
-      ["Your copy", "PDF after signing", "—", "muted"],
+      [
+        FileText,
+        "Lease agreement v3",
+        "12 Jan – 12 May",
+        "Ready",
+        "#F4E1D3",
+        "#8A4524",
+      ],
+      [
+        ShieldCheck,
+        "Authenticator",
+        "Six-digit code",
+        "On",
+        "#E1F1E3",
+        "#2F6A2A",
+      ],
     ],
     cta: "Sign lease",
   },
   {
-    short: "Move in",
+    n: "05",
     title: "Move in",
-    body: "Collect your key at check-in. Rent, repairs and notices all live in your portal from day one.",
-    icon: KeyRound,
-    tone: "sage",
+    body: "Collect your key at check-in. Rent, requests and notices all live in your portal from day one.",
+    short: "Move",
     phone: "Welcome home",
     rows: [
-      ["Check-in", "Confirmed by staff", "Booked", "sage"],
-      ["Something broken?", "Report it in the portal", "—", "muted"],
-      ["Notices", "Email, SMS and WhatsApp", "On", "sage"],
+      [
+        KeyRound,
+        "Check-in",
+        "12 Jan · 08:00–17:00",
+        "Booked",
+        "#E1F1E3",
+        "#2F6A2A",
+      ],
+      [
+        Wrench,
+        "Requests",
+        "Report anything, track it",
+        "—",
+        "#F1F0EA",
+        "#5f6661",
+      ],
+      [Megaphone, "Notices", "By SMS and WhatsApp", "On", "#E1F1E3", "#2F6A2A"],
     ],
     cta: "Open my portal",
   },
 ];
-const FAQS = (holdText: string) => [
-  [
-    "How long is a bed held for?",
-    `When you reserve, the bed is held for ${holdText} while you complete your application and pay the deposit. If the hold ends first, the bed is released and you can reserve again if it is still free.`,
-  ],
-  [
-    "What documents do I need?",
-    "Your national ID or passport, your Chinhoyi University of Technology registration letter, proof of residence where it applies, and an emergency contact. A sponsorship letter or medical declaration is optional.",
-  ],
-  [
-    "How do parents or sponsors pay?",
-    "Through Paynow with EcoCash, OneMoney or a Visa/Mastercard card — from anywhere. Bank transfers work too: upload the proof of payment and our finance team will confirm it.",
-  ],
-  [
-    "What if every bed is taken?",
-    "Join the waiting list for your dates. If a bed frees up you’ll get an offer in your portal and by message. The place is yours once you accept it.",
-  ],
-  [
-    "Can I sign the lease on paper?",
-    "Yes. Sign online in the portal, or download the agreement, sign it and upload a clear scan of every page.",
-  ],
+const GLOWS = [
+  "rgba(76,160,90,0.45)",
+  "rgba(110,140,200,0.35)",
+  "rgba(212,140,92,0.45)",
+  "rgba(170,140,220,0.35)",
+  "rgba(155,227,168,0.5)",
 ];
 const STATEMENT =
-  "We built Legacy Heights so the paperwork disappears. Choose a bed, upload your documents, pay with EcoCash and sign your lease before you arrive in Chinhoyi. What’s left is *the *living *— *and *your *studies.";
+  "We built Legacy Heights so the admin disappears. Choose a bed, upload your documents, pay with Paynow and sign your lease — before you arrive. What’s left is *the* *living.*";
+const MARQUEE: [string, "solid" | "outline" | "serif"][] = [
+  ["Single", "solid"],
+  ["Shared", "outline"],
+  ["Premium", "serif"],
+  ["Accessible", "outline"],
+  ["Your bed", "serif"],
+];
 
 export default async function Home({
   searchParams,
@@ -141,6 +209,8 @@ export default async function Home({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const q = await searchParams;
+  // The intro plays once per half hour so returning visitors go straight in.
+  const seen = !!(await cookies()).get("lh_intro");
   const today = new Date(new Date().toISOString().slice(0, 10)),
     tomorrow = new Date(today.getTime() + 86400000),
     now = new Date();
@@ -179,73 +249,106 @@ export default async function Home({
     },
   });
   const property = properties[0];
-  const floors = (property?.buildings[0]?.floors || []).map((f) => {
-    const statuses = f.rooms.flatMap((r) =>
+  const building = property?.buildings[0];
+  const floors = (building?.floors || []).slice(0, 6).map((f, i) => {
+    const rooms = f.rooms
+      .slice(0, 8)
+      .map((r) =>
+        r.beds.slice(0, 2).map((b) => dot(bedStatus(b, today, tomorrow, now))),
+      );
+    const all = f.rooms.flatMap((r) =>
       r.beds.map((b) => bedStatus(b, today, tomorrow, now)),
     );
     return {
+      i,
+      code: `L${f.level}`,
       name: f.name,
-      statuses,
-      free: statuses.filter((s) => s === "AVAILABLE").length,
+      rooms,
+      free: all.filter((s) => s === "AVAILABLE").length,
     };
   });
   const allRooms = properties.flatMap((p) =>
     p.buildings.flatMap((b) => b.floors.flatMap((f) => f.rooms)),
   );
-  const categories = CATEGORIES.map(([key, name, desc]) => {
+  const allBeds = allRooms.flatMap((r) => r.beds);
+  const totalBeds = allBeds.length;
+  const totalFree = allBeds.filter(
+    (b) => bedStatus(b, today, tomorrow, now) === "AVAILABLE",
+  ).length;
+  const heroBeds: Dot[] = (building?.floors || [])
+    .flatMap((f) => f.rooms.flatMap((r) => r.beds))
+    .slice(0, 24)
+    .map((b) => dot(bedStatus(b, today, tomorrow, now)));
+  const currency = property?.currency || "USD";
+  const categories = CATEGORIES.map(([key, name, desc], i) => {
     const rooms = allRooms.filter((r) =>
       key === "ACCESSIBLE" ? r.accessible : r.category === key,
     );
+    const prices = rooms.map((r) => r.monthlyMinor);
+    const from = prices.length
+      ? prices.reduce((m, p) => (p < m ? p : m), prices[0])
+      : null;
+    const varied = prices.some((p) => p !== from);
     const free = rooms
       .flatMap((r) => r.beds)
       .filter((b) => bedStatus(b, today, tomorrow, now) === "AVAILABLE").length;
-    const from = rooms.length
-      ? rooms.reduce(
-          (m, r) => (r.monthlyMinor < m ? r.monthlyMinor : m),
-          rooms[0].monthlyMinor,
-        )
-      : null;
-    return { key, name, desc, free, from, count: rooms.length };
-  }).filter((c) => c.count > 0);
-  const totalFree = floors.reduce((n, f) => n + f.free, 0);
-  const totalBeds = floors.reduce((n, f) => n + f.statuses.length, 0);
-  const heroBeds: BedStatus[] = floors.flatMap((f) => f.statuses).slice(0, 16);
-  const currency = property?.currency || "USD";
-  const holdMinutes = property?.holdMinutes ?? 15;
-  const holdText =
+    return {
+      key,
+      name,
+      desc,
+      free,
+      from,
+      varied,
+      rooms: rooms.length,
+      crop: CROPS[i],
+    };
+  }).filter((c) => c.rooms > 0);
+  const holdMinutes = property?.holdMinutes ?? 30;
+  const hold =
     holdMinutes >= 120
-      ? `${Math.round(holdMinutes / 60)} hours`
-      : `${holdMinutes} minutes`;
-  const words = STATEMENT.split(" ");
+      ? { value: Math.round(holdMinutes / 60), unit: "hr bed hold" }
+      : { value: holdMinutes, unit: "min bed hold" };
+  const clockStart = Math.min(holdMinutes, 30) * 60 - 19;
   const fmt = (m: bigint | null) =>
     m === null ? "—" : money(m, currency).replace(/\.00$/, "");
+  const floorCount = floors.length || 4;
+  const statement = STATEMENT.split(" ").map((t) => ({
+    t: t.replaceAll("*", ""),
+    em: t.startsWith("*"),
+  }));
+  const clock = `${String(Math.floor(clockStart / 60)).padStart(2, "0")}:${String(clockStart % 60).padStart(2, "0")}`;
 
   return (
-    <div className="home">
+    <div
+      className={`home${seen ? " no-intro" : ""}`}
+      data-clock-start={clockStart}
+    >
       <HomeMotion />
-      <div className="h-progress" data-progress aria-hidden />
-      <header className="h-nav" data-nav>
-        <div className="h-nav-inner">
-          <Link href="/" className="h-brand" aria-label="Legacy Heights home">
-            <span className="h-brand-mark">
-              <House size={15} />
-            </span>
-            <span>Legacy Heights</span>
-          </Link>
-          <nav aria-label="Main">
-            <a href="#home">Our home</a>
-            <a href="#building">Rooms</a>
-            <a href="#journey">Moving in</a>
-            <a href="#faq">Questions</a>
-          </nav>
-          <Link href="/auth" className="h-nav-link">
-            Student portal
-          </Link>
-          <Link href="/rooms" className="h-btn h-btn-dark h-btn-sm">
-            Find a room <ArrowRight size={15} />
-          </Link>
+
+      {/* Intro loader */}
+      <div className="h-intro" data-intro aria-hidden>
+        <div className="h-intro-inner">
+          <div className="h-intro-word">
+            {"Legacy Heights".split("").map((l, i) => (
+              <span key={i} style={{ ["--i" as string]: i }}>
+                {l}
+              </span>
+            ))}
+          </div>
+          <div className="h-intro-meta">
+            <span>CHINHOYI</span>
+            <span data-intro-count>000</span>
+          </div>
+          <div className="h-intro-track">
+            <span />
+          </div>
         </div>
-      </header>
+      </div>
+      <div className="h-cursor" data-cursor aria-hidden />
+      <div className="h-grain" aria-hidden />
+      <div className="h-progress" data-progress aria-hidden />
+
+      <HomeNav />
 
       <main id="main">
         {(q.success || q.error) && (
@@ -260,114 +363,128 @@ export default async function Home({
         )}
 
         {/* 01 Hero */}
-        <section className="h-hero">
-          <div className="h-orb a" aria-hidden />
-          <div className="h-orb b" aria-hidden />
-          <div className="h-hero-grid">
-            <div className="h-hero-copy">
-              <span className="h-pill" data-fade>
-                <span className="h-pulse" />
-                Applications open · {totalFree} of {totalBeds} beds free
+        <section className="h-hero" data-hero>
+          <div className="h-orb a" data-orb="0" aria-hidden />
+          <div className="h-orb b" data-orb="1" aria-hidden />
+          <div className="h-spot" aria-hidden />
+          <div className="h-grid" aria-hidden />
+          <div className="h-hero-meta" aria-hidden>
+            <span>17.36° S · 30.20° E</span>
+            <span>
+              <i className="h-pulse" />
+              APPLICATIONS OPEN · SEM 1 · 2027
+            </span>
+          </div>
+
+          <div className="h-float h-float-1" data-hero-float="1" aria-hidden>
+            <div className="h-float-top">
+              <span>
+                <i className="h-pulse" />
+                Live beds
               </span>
-              <h1>
-                <span className="h-line">
-                  <span data-rise>Space to live.</span>
+              <span className="mono">
+                {(building?.name || "Block A").toUpperCase()}
+              </span>
+            </div>
+            <div className="h-bedgrid">
+              {heroBeds.map((s, i) => (
+                <span key={i} data-bed={s} className={`bed-${s}`} />
+              ))}
+            </div>
+            <div className="h-float-foot">
+              <span className="mono big">{totalFree}</span>
+              <span>beds free today</span>
+            </div>
+          </div>
+          <div className="h-float h-float-2" data-hero-float="2" aria-hidden>
+            <span className="h-float-icon">
+              <Timer size={18} />
+            </span>
+            <span>
+              <small>Bed B · held for you</small>
+              <span className="mono" data-clock>
+                {clock}
+              </span>
+            </span>
+          </div>
+          <div className="h-float h-float-3" data-hero-float="3" aria-hidden>
+            <BadgeCheck size={15} />
+            Paid via EcoCash · receipt ready
+          </div>
+
+          <div className="h-hero-text" data-hero-text>
+            <h1>
+              <span className="h-line">
+                <span data-rise>Space to live.</span>
+              </span>
+              <span className="h-line">
+                <span data-rise>
+                  Room to <em>grow.</em>
                 </span>
-                <span className="h-line">
-                  <span data-rise>
-                    Room to <em>grow.</em>
-                  </span>
-                </span>
-              </h1>
-              <p className="h-lead" data-fade>
-                A warm, safe home in Chinhoyi for students of Chinhoyi
-                University of Technology. Choose your bed, settle your deposit
-                and sign your lease — all before you unpack.
+              </span>
+            </h1>
+            <div className="h-hero-row">
+              <p data-fade>
+                Student accommodation in Chinhoyi. Pick your own bed, pay with
+                Paynow and sign your lease — before you’ve even packed.
               </p>
-              <div className="h-actions" data-fade>
-                <Link href="/rooms" className="h-btn h-btn-dark" data-magnetic>
-                  See available rooms <ArrowRight size={17} />
+              <div className="h-hero-actions" data-fade>
+                <Link href="/rooms" className="h-btn h-btn-mint" data-magnetic>
+                  Find your bed <ArrowRight size={18} />
                 </Link>
-                <a href="#journey" className="h-btn h-btn-light" data-magnetic>
-                  <Play size={15} className="h-terracotta" />
-                  How moving in works
+                <a href="#journey" className="h-btn h-btn-line" data-magnetic>
+                  How it works
                 </a>
               </div>
-              <ul className="h-trust" data-fade>
-                <li>
-                  <GraduationCap size={16} />
-                  Made for CUT students
-                </li>
-                <li>
-                  <ShieldCheck size={16} />
-                  Secure, gated home
-                </li>
-                <li>
-                  <Smartphone size={16} />
-                  Pay with EcoCash
-                </li>
-              </ul>
-            </div>
-            <div className="h-hero-art">
-              <div className="h-arch" data-arch>
-                <img
-                  src="/images/courtyard.png"
-                  alt="The Legacy Heights courtyard, with four floors of rooms around a garden"
-                />
-              </div>
-              <div className="h-float h-float-beds" data-float="0">
-                <div className="h-float-head">
-                  <span>
-                    <span className="h-pulse" /> Free beds
-                  </span>
-                  <span className="h-muted">Today</span>
-                </div>
-                <div className="h-bedgrid" aria-hidden>
-                  {heroBeds.map((s, i) => (
-                    <span key={i} className={`b-${s.toLowerCase()}`} />
-                  ))}
-                </div>
-                <span className="h-float-note">
-                  <b>{totalFree}</b> beds still free
-                </span>
-              </div>
-              <div className="h-float h-float-hold" data-float="1">
-                <span className="h-key">
-                  <KeyRound size={17} />
-                </span>
+              <div className="h-cue mono" data-fade aria-hidden>
                 <span>
-                  <span className="h-muted">Your bed is held for</span>
-                  <strong>{holdText}</strong>
+                  <i data-scrollcue />
                 </span>
+                SCROLL TO STEP INSIDE
               </div>
-              <span className="h-float h-chip-sage" data-float="2">
-                <Heart size={14} /> Courtyard garden
-              </span>
             </div>
           </div>
         </section>
 
         {/* 02 Courtyard */}
-        <section id="home" className="h-expand" data-scrub="expand">
+        <section id="courtyard" className="h-expand" data-scrub="expand">
           <div className="h-sticky">
-            <div className="h-expand-img">
-              <img src="/images/courtyard.png" alt="" />
+            <div className="h-expand-img" data-expand-img>
+              <div className="h-expand-inner" data-expand-inner>
+                {/* Client courtyard photograph */}
+                <img src="/images/courtyard.png" alt="" />
+              </div>
               <span className="h-expand-shade" />
             </div>
-            <span className="h-expand-label" aria-hidden>
-              come inside
-            </span>
-            <div className="h-expand-text">
+            <div className="h-expand-label mono" aria-hidden>
+              [01] THE PLACE
+            </div>
+            <div className="h-expand-text" data-expand-text>
               <h2>
-                {floors.length || 4} floors,
+                {WORDS[floorCount] || floorCount} floors.
                 <br />
-                <em>one garden.</em>
+                <em>One garden.</em>
               </h2>
-              <p>
-                Bright rooms on every floor look over a shared courtyard —
-                lawns, shady umbrellas and long wooden tables for study sessions
-                and Sunday lunches.
-              </p>
+              <dl className="h-stats">
+                <div>
+                  <dt className="mono" data-count={totalBeds}>
+                    {totalBeds}
+                  </dt>
+                  <dd>beds</dd>
+                </div>
+                <div>
+                  <dt className="mono" data-count={categories.length}>
+                    {categories.length}
+                  </dt>
+                  <dd>room types</dd>
+                </div>
+                <div>
+                  <dt className="mono" data-count={hold.value}>
+                    {hold.value}
+                  </dt>
+                  <dd>{hold.unit}</dd>
+                </div>
+              </dl>
             </div>
           </div>
         </section>
@@ -375,34 +492,23 @@ export default async function Home({
         {/* 03 Statement */}
         <section className="h-statement" data-scrub="words">
           <div className="h-wrap">
-            <span className="h-kicker">Why students choose us</span>
+            <span className="h-label mono">[ WHY LEGACY HEIGHTS ]</span>
             <p>
-              {words.map((w, i) => (
-                <span
-                  key={i}
-                  data-word
-                  className={w.startsWith("*") ? "em" : undefined}
-                >
-                  {w.replace("*", "")}{" "}
+              {statement.map((w, i) => (
+                <span key={i} data-word className={w.em ? "em" : undefined}>
+                  {w.t}
                 </span>
               ))}
             </p>
           </div>
         </section>
         <div className="h-marquee" aria-hidden>
-          <div className="h-marquee-track">
+          <div className="h-marquee-track" data-marquee>
             {[0, 1].map((k) =>
-              [
-                ["Single", ""],
-                ["Shared", "em"],
-                ["Premium", ""],
-                ["Accessible", "em"],
-                ["Close to CUT", "accent"],
-                ["Courtyard garden", "em"],
-              ].map(([t, c]) => (
+              MARQUEE.map(([t, kind]) => (
                 <span key={`${k}-${t}`}>
-                  <span className={c}>{t}</span>
-                  <Leaf size={36} />
+                  <span className={`m-${kind}`}>{t}</span>
+                  <i />
                 </span>
               )),
             )}
@@ -411,59 +517,64 @@ export default async function Home({
 
         {/* 04 Building */}
         <section id="building" className="h-building" data-scrub="stack">
-          <div className="h-sticky h-two">
+          <div className="h-sticky h-cols">
             <div className="h-building-copy">
-              <span className="h-kicker on-dark">Every bed, live</span>
+              <span className="h-label mono on-dark">[02] EVERY BED, LIVE</span>
               <h2>
-                Book your bed,
+                Book the bed,
                 <br />
-                <em>not the whole room.</em>
+                <em>not the room.</em>
               </h2>
               <p>
-                In shared rooms each bed is booked on its own, so you only pay
-                for your space. The floor plan updates the moment someone books.
+                Shared rooms are split bed by bed, so you only reserve — and pay
+                for — your own space. Availability updates the second someone
+                books.
               </p>
-              <ul className="h-floor-list">
-                {[...floors].reverse().map((f, i) => (
-                  <li key={f.name} data-floor-row={floors.length - 1 - i}>
+              <ul className="h-legend">
+                {[...floors].reverse().map((f) => (
+                  <li key={f.code} data-floor-row={f.i}>
+                    <span className="mono">{f.code}</span>
                     <span>{f.name}</span>
-                    <span>
-                      {f.free} {f.free === 1 ? "bed" : "beds"} free
-                    </span>
+                    <span className="mono free">{f.free} free</span>
                   </li>
                 ))}
               </ul>
-              <Link href="/rooms" className="h-btn h-btn-linen">
-                Open the floor plan <ArrowRight size={16} />
-              </Link>
             </div>
             <div className="h-stack-wrap" aria-hidden>
-              <div className="h-stack">
-                {floors.map((f, i) => (
+              <div className="h-stack-glow" />
+              <div className="h-stack" data-stack>
+                {floors.map((f) => (
                   <div
-                    key={f.name}
+                    key={f.code}
                     className="h-plate"
-                    style={{ ["--i" as string]: i }}
+                    data-floor={f.i}
+                    style={{ ["--i" as string]: f.i }}
                   >
-                    {f.statuses.slice(0, 16).map((s, j) => (
-                      <span key={j} className={`b-${s.toLowerCase()}`} />
+                    {[0, 1].map((half) => (
+                      <div className="h-plate-half" key={half}>
+                        {Array.from({ length: 4 }, (_, c) => {
+                          const room = f.rooms[half * 4 + c];
+                          return (
+                            <div
+                              className={`h-room-cell${room ? "" : " empty"}`}
+                              key={c}
+                            >
+                              {room?.map((s, k) => (
+                                <span
+                                  key={k}
+                                  data-bed3d={s}
+                                  className={`bed-${s}`}
+                                />
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
                     ))}
+                    <span className="h-plate-corridor" />
+                    <span className="h-plate-code mono">{f.code}</span>
                   </div>
                 ))}
-              </div>
-              <div className="h-stack-legend">
-                <span>
-                  <i className="b-available" />
-                  Free
-                </span>
-                <span>
-                  <i className="b-held" />
-                  On hold
-                </span>
-                <span>
-                  <i className="b-occupied" />
-                  Taken
-                </span>
               </div>
             </div>
           </div>
@@ -471,50 +582,77 @@ export default async function Home({
 
         {/* 05 Journey */}
         <section id="journey" className="h-journey" data-scrub="steps">
-          <div className="h-sticky h-two">
+          <div className="h-sticky h-cols">
             <div className="h-journey-copy">
-              <span className="h-kicker">From first look to your own key</span>
+              <span className="h-label mono on-dark">
+                [03] FROM FIRST CLICK TO YOUR OWN KEY
+              </span>
               <ol className="h-steps">
                 {STEPS.map((s, i) => (
-                  <li key={s.title} data-step={i}>
-                    <span className={`h-step-icon ${s.tone}`}>
-                      <s.icon size={22} />
-                    </span>
+                  <li key={s.n} data-step={i}>
+                    <span className="h-step-n">{s.n}</span>
                     <h3>{s.title}</h3>
                     <p>{s.body}</p>
                   </li>
                 ))}
               </ol>
-              <div className="h-stepbars" aria-hidden>
+              <div className="h-stepbars mono" aria-hidden>
                 {STEPS.map((s, i) => (
-                  <span key={s.short} data-stepbar={i}>
-                    <i />
-                    {s.short}
+                  <span key={s.n} data-stepbar-wrap={i}>
+                    <i>
+                      <b data-stepbar={i} />
+                    </i>
+                    <em>{s.short.toUpperCase()}</em>
                   </span>
                 ))}
               </div>
             </div>
             <div className="h-phone-wrap" aria-hidden>
+              {GLOWS.map((c, i) => (
+                <span
+                  key={i}
+                  className="h-glow"
+                  data-glow={i}
+                  style={{ ["--c" as string]: c }}
+                />
+              ))}
               <div className="h-phone">
-                <div className="h-phone-top">
-                  <span>9:41</span>
+                <div className="h-phone-top mono">
+                  <span>09:41</span>
                   <span className="h-notch" />
-                  <span>●●●</span>
+                  <span>
+                    <Signal size={12} />
+                    <BatteryFull size={12} />
+                  </span>
                 </div>
                 <div className="h-phone-screens">
                   {STEPS.map((s, i) => (
-                    <div key={s.title} className="h-screen" data-screen={i}>
+                    <div className="h-screen" data-screen={i} key={s.n}>
                       <div className="h-screen-head">
-                        <span>Step {i + 1} of 5</span>
+                        <small>Step {s.n} of 05</small>
                         <strong>{s.phone}</strong>
                       </div>
-                      {s.rows.map(([t, b, v, tone]) => (
-                        <div key={t} className="h-row">
+                      {s.rows.map(([Icon, t, b, v, tint, vc]) => (
+                        <div className="h-row" key={t}>
                           <span>
-                            <span className="t">{t}</span>
-                            <span className="b">{b}</span>
+                            <span
+                              className="h-row-icon"
+                              style={{ background: tint }}
+                            >
+                              <Icon size={16} />
+                            </span>
+                            <span>
+                              <span className="t">{t}</span>
+                              <span className="b">{b}</span>
+                            </span>
                           </span>
-                          <span className={`v ${tone}`}>{v}</span>
+                          <span
+                            className="mono v"
+                            style={{ color: vc }}
+                            {...(v === "@clock" ? { "data-clock": "" } : {})}
+                          >
+                            {v === "@clock" ? clock : v}
+                          </span>
                         </div>
                       ))}
                       <div className="h-phone-cta">{s.cta}</div>
@@ -527,56 +665,68 @@ export default async function Home({
         </section>
 
         {/* 06 Rooms */}
-        <section className="h-rooms" data-scrub="hscroll">
+        <section id="rooms" className="h-rooms" data-scrub="hscroll">
           <div className="h-sticky h-rooms-inner">
             <div className="h-rooms-head">
               <div>
-                <span className="h-kicker">
-                  {categories.length === 4
-                    ? "Four ways to stay"
-                    : "Ways to stay"}
+                <span className="h-label mono">
+                  [04] {categories.length === 4 ? "FOUR" : "OUR"} WAYS TO STAY
                 </span>
                 <h2>
-                  Find your <em>kind of space.</em>
+                  Pick your <em>kind of space.</em>
                 </h2>
               </div>
-              <span className="h-muted">Prices per bed, per month</span>
+              <span className="h-label mono h-per">
+                PER BED · PER MONTH <ArrowRight size={14} />
+              </span>
             </div>
             <div className="h-track" data-track>
-              {categories.map((c) => (
+              {categories.map((c, i) => (
                 <Link
                   key={c.key}
                   href={`/rooms?category=${c.key}`}
-                  className="h-room"
+                  className="h-card"
                 >
-                  <div className="h-room-photo">
-                    <img src="/images/courtyard.png" alt="" />
-                    <span className="h-room-avail">
-                      <span className="h-pulse" />
-                      {c.free} {c.free === 1 ? "bed" : "beds"} free
+                  <div className="h-card-photo">
+                    <img
+                      src="/images/courtyard.png"
+                      alt=""
+                      style={{ objectPosition: c.crop }}
+                    />
+                    <span className="h-chip-n mono">
+                      {String(i + 1).padStart(2, "0")} /{" "}
+                      {String(categories.length).padStart(2, "0")}
+                    </span>
+                    <span className="h-chip-free">
+                      <i />
+                      {c.free} free
                     </span>
                   </div>
-                  <div className="h-room-body">
+                  <div className="h-card-body">
                     <div>
                       <h3>{c.name}</h3>
                       <p>{c.desc}</p>
                     </div>
                     <div className="h-price">
-                      <strong>{fmt(c.from)}</strong>
-                      <span>from, a month</span>
+                      <span className="mono">{fmt(c.from)}</span>
+                      <small>{c.varied ? "from / month" : "/ month"}</small>
                     </div>
                   </div>
                 </Link>
               ))}
-              <div className="h-room h-room-end">
-                <span className="h-end-title">Not sure yet?</span>
+              <div className="h-card h-card-end">
+                <span className="h-end-title">Still deciding?</span>
                 <div>
                   <p>
-                    Walk through every floor and see which beds are free on the
-                    live floor plan.
+                    See every floor, every room and every free bed on the live
+                    floor plan.
                   </p>
-                  <Link href="/rooms" className="h-btn h-btn-linen">
-                    Open floor plans <ArrowRight size={16} />
+                  <Link
+                    href="/rooms"
+                    className="h-btn h-btn-mint"
+                    data-magnetic
+                  >
+                    Open floor plans <ArrowUpRight size={16} />
                   </Link>
                 </div>
               </div>
@@ -584,17 +734,54 @@ export default async function Home({
           </div>
         </section>
 
-        {/* 07 Questions */}
-        <section id="faq" className="h-faq">
-          <div className="h-faq-intro" data-reveal>
-            <span className="h-kicker">Good to know</span>
-            <h2>
-              Questions from <em>students & parents.</em>
+        {/* 07 CTA */}
+        <section className="h-cta">
+          <div className="h-orb c" data-orb="2" aria-hidden />
+          <div className="h-cta-inner">
+            <span className="h-label mono" data-reveal>
+              [05] SEMESTER 1 · 2027
+            </span>
+            <h2 data-reveal>
+              Your bed
+              <br />
+              is <em>waiting.</em>
             </h2>
-            <p>
-              Can’t find what you need? Send us a message and the property team
-              will reply.
-            </p>
+            <div className="h-cta-actions" data-reveal>
+              <Link
+                href="/rooms"
+                className="h-btn h-btn-mint h-btn-lg"
+                data-magnetic
+              >
+                Reserve a bed <ArrowRight size={18} />
+              </Link>
+              <Link
+                href="/auth"
+                className="h-btn h-btn-line h-btn-lg"
+                data-magnetic
+              >
+                I already live here
+              </Link>
+            </div>
+            <ul className="h-trust" data-reveal>
+              <li>
+                <ShieldCheck size={16} /> Encrypted documents
+              </li>
+              <li>
+                <Smartphone size={16} /> EcoCash · OneMoney · Card
+              </li>
+              <li>
+                <FileSignature size={16} /> Sign online
+              </li>
+            </ul>
+          </div>
+        </section>
+      </main>
+
+      <footer className="h-footer">
+        <div className="h-footer-top">
+          <div className="h-footer-id">
+            <strong>Legacy Heights Student Accommodation</strong>
+            <span>Chinhoyi, Zimbabwe</span>
             <form
               action="/api/actions"
               method="post"
@@ -603,113 +790,63 @@ export default async function Home({
             >
               <input name="action" value="enquiry" type="hidden" />
               <input name="next" value="/" type="hidden" />
+              <span className="mono h-foot-label">QUESTIONS? WRITE TO US</span>
               <label>
-                Your name
+                <span className="sr-only">Your name</span>
                 <input
                   name="name"
+                  placeholder="Your name"
                   required
                   maxLength={120}
                   autoComplete="name"
                 />
               </label>
               <label>
-                Email
+                <span className="sr-only">Email</span>
                 <input
                   name="email"
                   type="email"
+                  placeholder="Email"
                   required
                   autoComplete="email"
                 />
               </label>
               <label>
-                How can we help?
+                <span className="sr-only">How can we help?</span>
                 <textarea
                   name="message"
+                  placeholder="How can we help?"
                   required
                   minLength={10}
                   maxLength={2000}
+                  rows={3}
                 />
               </label>
-              <button className="h-btn h-btn-dark">
-                Send message <ArrowRight size={16} />
+              <button className="h-btn h-btn-mint h-btn-sm">
+                Send message <ArrowRight size={15} />
               </button>
             </form>
           </div>
-          <div className="h-faq-list">
-            {FAQS(holdText).map(([question, answer], i) => (
-              <details key={question} open={i === 0} data-reveal>
-                <summary>
-                  {question}
-                  <span className="h-faq-icon">
-                    <Plus size={16} />
-                  </span>
-                </summary>
-                <p>{answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-
-        {/* 08 Welcome */}
-        <section className="h-cta-wrap">
-          <div className="h-cta">
-            <div className="h-cta-copy">
-              <h2 data-reveal>
-                Your room
-                <br />
-                is <em>waiting.</em>
-              </h2>
-              <p data-reveal>
-                Reserve a bed for the coming semester. We hold it for {holdText}{" "}
-                while you complete your application.
-              </p>
-              <div className="h-actions" data-reveal>
-                <Link href="/rooms" className="h-btn h-btn-linen" data-magnetic>
-                  Reserve a bed <ArrowRight size={17} />
-                </Link>
-                <Link href="/auth" className="h-btn h-btn-ghost" data-magnetic>
-                  I already live here
-                </Link>
-              </div>
-            </div>
-            <div className="h-cta-art">
-              <div className="h-arch">
-                <img src="/images/courtyard.png" alt="" />
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <footer className="h-footer">
-        <div className="h-footer-top">
-          <div>
-            <strong>Legacy Heights Student Accommodation</strong>
-            <span>
-              Chinhoyi, Zimbabwe · a home for Chinhoyi University of Technology
-              students.
-            </span>
-          </div>
-          <nav aria-label="Footer">
+          <nav className="h-footer-cols" aria-label="Footer">
             <div>
-              <span className="h-kicker on-dark">Stay</span>
+              <span className="mono h-foot-label">STAY</span>
               <Link href="/rooms">Floor plans</Link>
-              <Link href="/rooms">Apply online</Link>
+              <Link href="/rooms#apply">Apply online</Link>
             </div>
             <div>
-              <span className="h-kicker on-dark">Students</span>
+              <span className="mono h-foot-label">STUDENTS</span>
               <Link href="/auth">Student portal</Link>
               <Link href="/portal#account">Pay rent</Link>
               <Link href="/portal#support">Report an issue</Link>
             </div>
             <div>
-              <span className="h-kicker on-dark">About</span>
+              <span className="mono h-foot-label">LEGAL</span>
               <Link href="/privacy">Privacy</Link>
               <Link href="/auth">Staff sign-in</Link>
             </div>
           </nav>
         </div>
-        <div className="h-wordmark" aria-hidden>
+        <div className="h-wordmark" data-wordmark aria-hidden>
           Legacy <em>Heights</em>
         </div>
       </footer>

@@ -1,142 +1,301 @@
 "use client";
 import { useEffect } from "react";
-// Scroll and pointer motion for the home page. One rAF-throttled scroll handler
-// reads every [data-scrub] section's progress p = clamp(-top / (height - vh))
-// and exposes it as --p; CSS does the rest. With reduced motion, or on narrow
-// screens, the sections render as static stacked layouts instead.
-const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n));
+// Motion controller for the home page (design: Public Site v3).
+//
+// CSS owns every transition and keyframe; this component only (1) plays the
+// intro timeline's counter and hands over to the hero, (2) turns scroll into a
+// few CSS variables per pinned section, and (3) drives the pointer effects.
+// Scroll is read by one rAF-throttled handler. With reduced motion, or on
+// narrow screens, the pinned scenes become static layouts (class is-static).
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 export function HomeMotion() {
   useEffect(() => {
-    const body = document.body;
+    const root = document.querySelector<HTMLElement>(".home");
+    if (!root) return;
+    const html = document.documentElement;
+    const q = <T extends HTMLElement>(s: string) =>
+      Array.from(root.querySelectorAll<T>(s));
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const narrow = window.matchMedia("(max-width: 760px)");
-    const finePointer = window.matchMedia("(pointer: fine)");
-    body.classList.add("home-js");
-    const setStatic = () =>
-      body.classList.toggle("home-static", reduce.matches || narrow.matches);
-    setStatic();
+    const fine = window.matchMedia("(pointer: fine)");
+    const timers: number[] = [];
+    const later = (fn: () => void, ms: number) =>
+      timers.push(window.setTimeout(fn, ms));
+    const cleanups: (() => void)[] = [];
+    root.classList.add("is-ready");
 
+    /* ── Static or animated layout ─────────────────────────────── */
+    const applyMode = () =>
+      root.classList.toggle("is-static", reduce.matches || narrow.matches);
+    applyMode();
+
+    /* ── Intro, then hero entrance ─────────────────────────────── */
+    const intro = root.querySelector<HTMLElement>("[data-intro]");
+    const skipIntro = root.classList.contains("no-intro") || reduce.matches;
+    const finishIntro = () => {
+      if (intro) intro.hidden = true;
+      html.classList.remove("h-lock");
+    };
+    if (skipIntro) {
+      finishIntro();
+      requestAnimationFrame(() => root.classList.add("hero-in"));
+    } else {
+      html.classList.add("h-lock");
+      const count = root.querySelector<HTMLElement>("[data-intro-count]");
+      const t0 = performance.now();
+      let raf = 0;
+      const tick = () => {
+        const p = clamp((performance.now() - t0) / 1500);
+        if (count)
+          count.textContent = String(Math.round(ease(p) * 100)).padStart(
+            3,
+            "0",
+          );
+        if (p < 1) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      cleanups.push(() => cancelAnimationFrame(raf));
+      // Curtain starts at 1.75s and takes 1.1s; the hero enters 350ms in.
+      later(() => root.classList.add("hero-in"), 1750 + 350);
+      later(finishIntro, 1750 + 1150);
+      // A half-hour cookie keeps the intro from replaying on every visit.
+      document.cookie = `lh_intro=1; path=/; max-age=1800; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+    }
+
+    /* ── Hold clock (illustrative cards) ───────────────────────── */
+    const start = Number(root.dataset.clockStart) || 29 * 60 + 41;
+    let secs = start;
+    const clocks = q("[data-clock]");
+    const paint = () => {
+      const t = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
+      clocks.forEach((c) => (c.textContent = t));
+    };
+    const clockTimer = window.setInterval(() => {
+      secs = secs <= 0 ? start : secs - 1;
+      paint();
+    }, 1000);
+    cleanups.push(() => clearInterval(clockTimer));
+
+    /* ── Reveal and count-up on intersect ──────────────────────── */
     const io = new IntersectionObserver(
       (entries) =>
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add("in");
-            io.unobserve(e.target);
+        entries.forEach((en) => {
+          if (!en.isIntersecting) return;
+          const el = en.target as HTMLElement;
+          io.unobserve(el);
+          if (el.hasAttribute("data-reveal")) el.classList.add("in");
+          if (el.hasAttribute("data-count")) {
+            const to = Number(el.dataset.count) || 0;
+            if (reduce.matches) {
+              el.textContent = String(to);
+              return;
+            }
+            const t0 = performance.now();
+            const f = () => {
+              const p = clamp((performance.now() - t0) / 1600);
+              el.textContent = String(Math.round(ease(p) * to));
+              if (p < 1) requestAnimationFrame(f);
+            };
+            requestAnimationFrame(f);
           }
         }),
-      { threshold: 0.12 },
+      { threshold: 0.2 },
     );
-    document
-      .querySelectorAll("[data-reveal],[data-fade],[data-rise],[data-arch]")
-      .forEach((el) => io.observe(el));
+    q("[data-reveal],[data-count]").forEach((el) => io.observe(el));
+    cleanups.push(() => io.disconnect());
 
-    const nav = document.querySelector<HTMLElement>("[data-nav]");
-    const bar = document.querySelector<HTMLElement>("[data-progress]");
-    const scrubs = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-scrub]"),
+    /* ── Pointer: cursor, magnetic buttons, hero parallax ──────── */
+    const hero = root.querySelector<HTMLElement>("[data-hero]");
+    const cursor = root.querySelector<HTMLElement>("[data-cursor]");
+    let cx = innerWidth / 2,
+      cy = innerHeight / 2,
+      tx = cx,
+      ty = cy,
+      cursorRaf = 0;
+    const pointerFx = () => fine.matches && !reduce.matches;
+    const onMove = (e: MouseEvent) => {
+      if (!pointerFx()) return;
+      tx = e.clientX;
+      ty = e.clientY;
+      if (hero) {
+        const r = hero.getBoundingClientRect();
+        hero.style.setProperty(
+          "--mx",
+          (e.clientX / innerWidth - 0.5).toFixed(3),
+        );
+        hero.style.setProperty(
+          "--my",
+          (e.clientY / innerHeight - 0.5).toFixed(3),
+        );
+        hero.style.setProperty("--sx", `${e.clientX - r.left}px`);
+        hero.style.setProperty("--sy", `${e.clientY - r.top}px`);
+      }
+      if (cursor) {
+        cursor.classList.add("on");
+        const el = e.target as HTMLElement;
+        cursor.classList.toggle(
+          "big",
+          !!el.closest?.("a,button,[data-magnetic]"),
+        );
+        cursor.classList.toggle(
+          "text",
+          !!el.closest?.("input,textarea,select"),
+        );
+      }
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    cleanups.push(() => window.removeEventListener("mousemove", onMove));
+    const loop = () => {
+      cx += (tx - cx) * 0.18;
+      cy += (ty - cy) * 0.18;
+      if (cursor) cursor.style.transform = `translate3d(${cx}px,${cy}px,0)`;
+      cursorRaf = requestAnimationFrame(loop);
+    };
+    if (fine.matches && !reduce.matches)
+      cursorRaf = requestAnimationFrame(loop);
+    cleanups.push(() => cancelAnimationFrame(cursorRaf));
+    q("[data-magnetic]").forEach((el) => {
+      const move = (e: MouseEvent) => {
+        if (!pointerFx()) return;
+        const r = el.getBoundingClientRect();
+        el.style.transition = "transform .15s";
+        el.style.transform = `translate(${(e.clientX - (r.left + r.width / 2)) * 0.28}px,${(e.clientY - (r.top + r.height / 2)) * 0.38}px)`;
+      };
+      const leave = () => {
+        el.style.transition = "transform .7s cubic-bezier(.16,1,.3,1)";
+        el.style.transform = "translate(0,0)";
+      };
+      el.addEventListener("mousemove", move);
+      el.addEventListener("mouseleave", leave);
+      cleanups.push(() => {
+        el.removeEventListener("mousemove", move);
+        el.removeEventListener("mouseleave", leave);
+      });
+    });
+
+    /* ── Hero floats: hide any card that would sit on the headline ─ */
+    const fitFloats = () => {
+      const small = innerWidth < 1200;
+      ["2", "3"].forEach((k) => {
+        const el = root.querySelector<HTMLElement>(`[data-hero-float="${k}"]`);
+        if (el) el.hidden = small;
+      });
+      const f1 = root.querySelector<HTMLElement>('[data-hero-float="1"]');
+      const h1 = root.querySelector<HTMLElement>("[data-hero-text] h1");
+      if (f1 && h1) {
+        f1.hidden = false;
+        const hb =
+          h1.getBoundingClientRect().top -
+          (hero?.getBoundingClientRect().top || 0);
+        f1.hidden =
+          innerWidth < 900 || hb < f1.offsetTop + f1.offsetHeight + 16;
+      }
+    };
+
+    /* ── Scroll scenes ─────────────────────────────────────────── */
+    const prog = root.querySelector<HTMLElement>("[data-progress]");
+    const heroText = root.querySelector<HTMLElement>("[data-hero-text]");
+    const scrubs = q("[data-scrub]");
+    const words = q("[data-word]");
+    const wordsSection = root.querySelector<HTMLElement>(
+      '[data-scrub="words"]',
     );
-    const words = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-word]"),
-    );
-    let lastY = window.scrollY,
-      frame = 0;
+    const track = root.querySelector<HTMLElement>("[data-track]");
+    let trackDistance = 0;
+    const measure = () => {
+      if (track) trackDistance = Math.max(0, track.scrollWidth - innerWidth);
+    };
     const update = () => {
-      frame = 0;
-      const y = window.scrollY,
-        vh = window.innerHeight;
+      const vh = innerHeight,
+        sy = scrollY;
       const max = document.documentElement.scrollHeight - vh;
-      if (bar) bar.style.transform = `scaleX(${max > 0 ? y / max : 0})`;
-      if (nav) nav.classList.toggle("hidden", y > lastY && y > 240);
-      lastY = y;
-      if (body.classList.contains("home-static")) return;
+      if (prog)
+        prog.style.transform = `scaleX(${max > 0 ? clamp(sy / max) : 0})`;
+      const animated = !root.classList.contains("is-static");
+      if (heroText) {
+        heroText.style.transform = animated ? `translateY(${sy * 0.35}px)` : "";
+        heroText.style.opacity = animated
+          ? String(clamp(1 - sy / (vh * 0.8)))
+          : "";
+      }
+      if (!animated) return;
       for (const s of scrubs) {
         const r = s.getBoundingClientRect();
         if (r.bottom < -vh || r.top > vh * 2) continue;
-        const p = clamp(-r.top / Math.max(1, r.height - vh));
-        s.style.setProperty("--p", p.toFixed(4));
         const kind = s.dataset.scrub;
-        if (kind === "words") {
-          const start = clamp((vh - r.top) / (r.height + vh * 0.2));
-          const lit = Math.floor(start * 1.35 * words.length);
-          words.forEach((w, i) => w.classList.toggle("lit", i < lit));
-        } else if (kind === "steps") {
-          const active = Math.min(4, Math.floor(p * 5));
-          s.dataset.active = String(active);
-          s.querySelectorAll<HTMLElement>("[data-stepbar]").forEach((b, i) =>
-            b.style.setProperty("--fill", String(clamp(p * 5 - i))),
+        const p = clamp(-r.top / Math.max(1, r.height - vh));
+        if (kind === "expand") {
+          s.style.setProperty("--p", p.toFixed(4));
+          s.style.setProperty("--e", ease(clamp(p * 1.7)).toFixed(4));
+          s.style.setProperty("--q", clamp((p - 0.5) * 3.5).toFixed(4));
+        } else if (kind === "words" && wordsSection) {
+          const k = clamp((vh * 0.8 - r.top) / (r.height * 0.75));
+          words.forEach((w, i) =>
+            w.style.setProperty(
+              "--k",
+              clamp(k * words.length * 1.15 - i).toFixed(3),
+            ),
           );
         } else if (kind === "stack") {
-          const active = Math.min(3, Math.floor(p * 4));
-          s.dataset.active = String(active);
-        } else if (kind === "hscroll") {
-          const track = s.querySelector<HTMLElement>("[data-track]");
-          if (track) {
-            const distance = Math.max(0, track.scrollWidth - window.innerWidth);
-            track.style.transform = `translateX(${-distance * p}px)`;
-          }
+          s.style.setProperty("--p", p.toFixed(4));
+          s.style.setProperty("--e", ease(clamp(p * 1.3)).toFixed(4));
+          s.dataset.active = String(Math.min(3, Math.floor(p * 4.2)));
+        } else if (kind === "steps") {
+          s.dataset.active = String(Math.min(4, Math.floor(p * 5)));
+          s.querySelectorAll<HTMLElement>("[data-stepbar]").forEach((b) =>
+            b.style.setProperty(
+              "--f",
+              clamp(p * 5 - Number(b.dataset.stepbar)).toFixed(3),
+            ),
+          );
+        } else if (kind === "hscroll" && track) {
+          track.style.transform = `translate3d(${-p * trackDistance}px,0,0)`;
         }
       }
     };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
+    let ticking = false;
+    const schedule = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        update();
+        ticking = false;
+      });
     };
-    const onChange = () => {
-      setStatic();
-      document
-        .querySelectorAll<HTMLElement>("[data-track]")
-        .forEach((t) => (t.style.transform = ""));
-      update();
+    const onResize = () => {
+      measure();
+      fitFloats();
+      schedule();
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    reduce.addEventListener("change", onChange);
-    narrow.addEventListener("change", onChange);
-    update();
+    const onMode = () => {
+      applyMode();
+      if (track && root.classList.contains("is-static"))
+        track.style.transform = "";
+      words.forEach((w) => w.style.removeProperty("--k"));
+      onResize();
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", onResize);
+    reduce.addEventListener("change", onMode);
+    narrow.addEventListener("change", onMode);
+    const ro = track ? new ResizeObserver(onResize) : null;
+    if (track) ro?.observe(track);
+    document.fonts?.ready.then(onResize).catch(() => undefined);
+    cleanups.push(() => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", onResize);
+      reduce.removeEventListener("change", onMode);
+      narrow.removeEventListener("change", onMode);
+      ro?.disconnect();
+    });
+    onResize();
 
-    // Hero parallax and magnetic buttons for mouse users only.
-    const hero = document.querySelector<HTMLElement>(".h-hero");
-    const onMove = (e: PointerEvent) => {
-      if (!hero || reduce.matches) return;
-      hero.style.setProperty(
-        "--mx",
-        String(e.clientX / window.innerWidth - 0.5),
-      );
-      hero.style.setProperty(
-        "--my",
-        String(e.clientY / window.innerHeight - 0.5),
-      );
-    };
-    const magnets = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-magnetic]"),
-    );
-    const pull = (e: PointerEvent) => {
-      const el = e.currentTarget as HTMLElement;
-      const r = el.getBoundingClientRect();
-      el.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * 0.22}px, ${(e.clientY - r.top - r.height / 2) * 0.3}px)`;
-    };
-    const release = (e: PointerEvent) => {
-      (e.currentTarget as HTMLElement).style.transform = "";
-    };
-    if (finePointer.matches && !reduce.matches) {
-      window.addEventListener("pointermove", onMove, { passive: true });
-      magnets.forEach((m) => {
-        m.addEventListener("pointermove", pull);
-        m.addEventListener("pointerleave", release);
-      });
-    }
     return () => {
-      io.disconnect();
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      window.removeEventListener("pointermove", onMove);
-      reduce.removeEventListener("change", onChange);
-      narrow.removeEventListener("change", onChange);
-      magnets.forEach((m) => {
-        m.removeEventListener("pointermove", pull);
-        m.removeEventListener("pointerleave", release);
-      });
-      if (frame) cancelAnimationFrame(frame);
-      body.classList.remove("home-js", "home-static");
+      timers.forEach(clearTimeout);
+      cleanups.forEach((f) => f());
+      html.classList.remove("h-lock");
+      root.classList.remove("is-ready", "hero-in", "is-static");
     };
   }, []);
   return null;
