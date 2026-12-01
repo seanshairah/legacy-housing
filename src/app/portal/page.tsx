@@ -174,7 +174,9 @@ export default async function Portal({
         documents={[
           ...documents.filter((d) => d.applicationId === active.id),
         ].sort((a, b) => b.version - a.version)}
-        notices={notices.slice(0, 5)}
+        notices={notices
+          .filter((n) => !n.title.startsWith("Document scan"))
+          .slice(0, 5)}
       />
     );
   }
